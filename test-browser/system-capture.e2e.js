@@ -1,4 +1,5 @@
 'use strict';
+process.env.ADM_SECRETS = process.env.ADM_SECRETS || 'file'; // tests never write to the real password store
 // Windows-only, touches the real per-user Windows proxy-script setting for a few seconds and ALWAYS puts the original value back.
 //   * switching "capture all downloads on this PC" on sets AutoConfigURL to the engine's capture.pac and saves a backup
 //   * a download requested by an ordinary Windows program (a .NET WebRequest, which follows the system proxy settings) is captured by the app

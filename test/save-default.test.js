@@ -21,5 +21,5 @@ test('every default category saves directly into the download folder; old defaul
     const b = new Manager({ dataDir: data }).load();
     for (const c of b.categories) assert.equal(c.dir, c.id === 'video' ? custom : DL_ROOT, c.id);
     await b.shutdown();
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

@@ -48,7 +48,7 @@ User data in `%USERPROFILE%\.advance-download-manager` is kept on uninstall.
 
 ## Auto-update
 
-`src/updater.js` reads the latest GitHub release of `updates.repo` (default `kaushalsah606/ADM---Advance-Download-Manager-`, changeable in the settings),
+`src/updater.js` reads the latest GitHub release of `updates.repo` (default `kaushalsah606/Advance-Download-Manager-ADM-`, changeable in the settings),
 needs the assets `*-Setup.exe` and `SHA256SUMS.txt`, verifies the SHA-256, restricts downloads to `https://github.com/<repo>/releases/download/`,
 and runs the installer with `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` only after the user clicks *Install now*. The daily check can be disabled in *Options → General* (setting `updates.check`).
 

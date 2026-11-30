@@ -1,4 +1,5 @@
 'use strict';
+process.env.ADM_SECRETS = process.env.ADM_SECRETS || 'file'; // tests never write to the real password store
 // Windows-only: starts the real app with its tray icon in self-test mode. tray.ps1 then clicks its own context-menu items
 // (Open / Start main queue / Stop all downloads / Exit) and the test checks the effect on the running app.
 const http = require('http');

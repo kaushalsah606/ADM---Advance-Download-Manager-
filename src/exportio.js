@@ -80,4 +80,34 @@ function parseImport(text) {
   return Manager.extractUrls(t).map(url => ({ url }));
 }
 
-module.exports = { exportList, parseImport, parseIef, toIef };
+// key used to recognise the "same" download when merging an import: host case, #fragment,
+// default port and a trailing slash are ignored; magnets match on their info-hash
+function mergeKey(u) {
+  const s = String(u || '').trim();
+  const bt = /^magnet:\?.*?xt=urn:btih:([a-z0-9]+)/i.exec(s);
+  if (bt) return 'btih:' + bt[1].toLowerCase();
+  try {
+    const x = new URL(s);
+    x.hash = '';
+    if (x.pathname.length > 1) x.pathname = x.pathname.replace(/\/+$/, '');
+    return x.href;
+  } catch { return s; }
+}
+
+// split imported items into new ones and ones that match an existing download (or an earlier item)
+function planMerge(items, existing) {
+  const byKey = new Map();
+  for (const d of existing) byKey.set(mergeKey(d.rec.url), d);
+  const seen = new Set(), fresh = [], matches = [];
+  let skipped = 0;
+  for (const i of items) {
+    const k = mergeKey(i.url);
+    if (seen.has(k)) { skipped++; continue; }
+    seen.add(k);
+    const d = byKey.get(k);
+    if (d) matches.push({ item: i, download: d }); else fresh.push(i);
+  }
+  return { fresh, matches, skipped };
+}
+
+module.exports = { exportList, parseImport, parseIef, toIef, mergeKey, planMerge };

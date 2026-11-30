@@ -14,8 +14,8 @@ AppId={{6F1D3A52-8E0B-4C7B-9A3E-AD11D0C2B7E4}
 AppName=Advance Download Manager
 AppVersion={#AppVersion}
 AppPublisher=@kaushalsah606
-AppPublisherURL=https://github.com/kaushalsah606/ADM---Advance-Download-Manager-
-AppSupportURL=https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/issues
+AppPublisherURL=https://github.com/kaushalsah606/Advance-Download-Manager-ADM-
+AppSupportURL=https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/issues
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\Advance Download Manager
 DefaultGroupName=Advance Download Manager
@@ -53,6 +53,11 @@ Name: "{autodesktop}\Advance Download Manager"; Filename: "{app}\AdvanceDownload
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Advance Download Manager"; ValueData: """{app}\AdvanceDownloadManager.exe"" --minimized"; Tasks: startup; Flags: uninsdeletevalue
+; native-messaging hosts are registered by the app at start; remove the keys when uninstalling
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.advance_download_manager.host"; ValueType: none; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.advance_download_manager.host"; ValueType: none; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.advance_download_manager.host"; ValueType: none; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.advance_download_manager.host"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 ; the app also registers itself the first time it runs; remove that value when uninstalling
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Advance Download Manager"; Flags: dontcreatekey uninsdeletevalue
 

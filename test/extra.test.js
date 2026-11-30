@@ -55,7 +55,7 @@ test.before(async () => {
   for (const s of [origin, proxy]) await new Promise(r => s.listen(0, '127.0.0.1', r));
   port = origin.address().port; base = `http://127.0.0.1:${port}`;
 });
-test.after(() => { for (const s of [origin, proxy]) { s.closeAllConnections?.(); s.close(); } fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { for (const s of [origin, proxy]) { s.closeAllConnections?.(); s.close(); } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 // ---------------- regressions for the four bugs found earlier ----------------
 test('regression: a keep-alive socket the server already closed is retried transparently', async () => {

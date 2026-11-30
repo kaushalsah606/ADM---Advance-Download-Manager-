@@ -17,6 +17,7 @@ const origin = http.createServer((req, res) => {
   seen.push({ url: req.url, headers: req.headers });
   if (req.url === '/files/big.zip') { res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': ZIP.length, 'Accept-Ranges': 'bytes' }); return res.end(ZIP); }
   if (req.url === '/dl.php') { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="report.dat"' }); return res.end('data!'); }
+  if (req.url === '/files/model.weird' || req.url === '/files/notes.txt' || req.url === '/files/blob') { res.writeHead(200, { 'Content-Type': req.url.endsWith('.txt') ? 'text/plain' : req.url.endsWith('blob') ? 'application/octet-stream' : 'application/x-made-up-format' }); return res.end('bytes'); }
   if (req.url === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html>hello</html>'); }
   if (req.url === '/echo' && req.method === 'POST') { const c = []; req.on('data', d => c.push(d)); req.on('end', () => { res.writeHead(200); res.end('got:' + Buffer.concat(c)); }); return; }
   res.writeHead(404); res.end('nope');
@@ -31,7 +32,7 @@ test.before(async () => {
   proxy = captureProxy.create(manager, { port: 0, apiPort: 1 });
   pport = await proxy.listen();
 });
-test.after(async () => { await proxy.close(); await manager.shutdown(); origin.closeAllConnections?.(); origin.close(); echo.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(async () => { await proxy.close(); await manager.shutdown(); origin.closeAllConnections?.(); origin.close(); echo.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 const viaProxy = (target, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
   const req = http.request({ host: '127.0.0.1', port: pport, method, path: target, headers: { Host: new URL(target).host, ...headers } }, res => {
@@ -76,6 +77,22 @@ test('Content-Disposition: attachment also triggers a take-over, unless the addr
   assert.strictEqual(again.body.toString(), 'data!', 'excluded: passes through');
   assert.strictEqual(manager.downloads.size, n);
   manager.setSettings({ excludeAddresses: [] });
+});
+
+test('any file type a browser would save when the page is opened is taken over; resources inside pages and shown types are not', async () => {
+  const open = { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate' };
+  const took = r => /took over/.test(r.body.toString());
+  const at = p => `http://127.0.0.1:${originPort}/files/${p}`;
+  assert.ok(took(await viaProxy(at('model.weird'), { headers: open })), 'unknown type, opened');
+  assert.ok(took(await viaProxy(at('blob'), { headers: open })), 'octet-stream without extension, opened');
+  assert.strictEqual((await viaProxy(at('notes.txt'), { headers: open })).body.toString(), 'bytes', 'text the browser shows');
+  assert.strictEqual((await viaProxy(at('blob'), { headers: { 'Sec-Fetch-Dest': 'empty', 'Sec-Fetch-Mode': 'cors' } })).body.toString(), 'bytes', 'XHR / fetch inside a page');
+  manager.setSettings({ captureAllTypes: false });
+  assert.strictEqual((await viaProxy(at('blob'), { headers: open })).body.toString(), 'bytes', 'option off');
+  manager.setSettings({ captureAllTypes: true });
+  assert.strictEqual(captureProxy.browserShows('application/pdf'), true);
+  assert.strictEqual(captureProxy.browserShows('application/vnd.ms-excel'), false);
+  assert.strictEqual(captureProxy.browserShows('image/svg+xml; charset=utf-8'), true);
 });
 
 test('Range requests are never captured (they are already someone\'s partial download)', async () => {

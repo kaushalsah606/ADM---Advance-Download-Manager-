@@ -1,6 +1,6 @@
 # Security policy
 
-Please report vulnerabilities privately via GitHub **Security → Report a vulnerability** on https://github.com/kaushalsah606/ADM---Advance-Download-Manager- (or contact
+Please report vulnerabilities privately via GitHub **Security → Report a vulnerability** on https://github.com/kaushalsah606/Advance-Download-Manager-ADM- (or contact
 [@kaushalsah606](https://github.com/kaushalsah606)). Do not open public issues for security problems. Expect an initial reply within a week.
 
 Scope: the local API (127.0.0.1, token, Host check), the native window host (navigation restrictions, single-instance and engine hand-off), PAC sandbox, credential handling, the updater, the browser extensions, the installer and the build/signing scripts.

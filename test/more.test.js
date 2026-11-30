@@ -82,7 +82,7 @@ test.before(async () => {
   for (const s of [origin, httpProxy, socksServer]) await new Promise(r => s.listen(0, '127.0.0.1', r));
   hostPort = origin.address().port; base = `http://127.0.0.1:${hostPort}`;
 });
-test.after(() => { for (const s of [origin, httpProxy, socksServer]) { s.closeAllConnections?.(); s.close(); } fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { for (const s of [origin, httpProxy, socksServer]) { s.closeAllConnections?.(); s.close(); } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 test('batch wildcard: numbers with padding, letters, validation', () => {
   assert.deepStrictEqual(expandBatch({ url: 'http://h/img*.jpg', mode: 'numbers', from: 8, to: 11, width: 3 }),
@@ -144,7 +144,7 @@ test('per-file Speed Limiter slows only that file; remembered flag is honoured',
 for (const [name, version, auth] of [['SOCKS5 with user/pass', 5, true], ['SOCKS4a', 4, false]]) {
   test(`proxy: ${name} carries the download (remote DNS)`, async () => {
     hits.socks.length = 0; hits.direct = 0;
-    const m = mk('socks' + version, { proxy: { mode: 'manual', socks: { host: '127.0.0.1', port: socksServer.address().port, user: auth ? 'su' : '', pass: auth ? 'sp' : '', version }, bypass: [] } });
+    const m = mk('socks' + version, { smartSplit: false, proxy: { mode: 'manual', socks: { host: '127.0.0.1', port: socksServer.address().port, user: auth ? 'su' : '', pass: auth ? 'sp' : '', version }, bypass: [] } });
     const v = m.add({ url: `http://localhost:${hostPort}/p/s.bin`, saveDir: path.join(tmp, 'socks' + version, 'out'), queue: null, startNow: true });
     const d = await done(m, v.id, 30000);
     assert.strictEqual(d.status, 'complete', d.error);
@@ -165,7 +165,7 @@ test('proxy: SOCKS5 wrong password fails fast with a clear error', async () => {
 test('proxy: per-protocol HTTP proxy is used, bypass list skips it, SOCKS only when no protocol proxy', async () => {
   hits.httpProxy.length = 0;
   const px = { host: '127.0.0.1', port: httpProxy.address().port };
-  const m = mk('hproxy', { proxy: { mode: 'manual', http: px, bypass: ['bypassed.invalid'] } });
+  const m = mk('hproxy', { smartSplit: false, proxy: { mode: 'manual', http: px, bypass: ['bypassed.invalid'] } });
   const v = m.add({ url: `http://localhost:${hostPort}/p/h.bin`, saveDir: path.join(tmp, 'hproxy', 'out'), queue: null, startNow: true });
   assert.strictEqual((await done(m, v.id, 30000)).status, 'complete');
   assert.ok(hits.httpProxy.length >= 2 && hits.httpProxy[0].startsWith(`http://localhost:${hostPort}/`), 'went through HTTP proxy');
@@ -182,8 +182,8 @@ test('temp directory holds the parts; final file lands in the category folder; s
   const m = mk('tempdir', { tempDir, setFileDate: true, speedLimit: 600 * 1024 });
   const v = m.add({ url: base + '/p/t.bin', saveDir: path.join(tmp, 'tempdir', 'out'), queue: null, startNow: true });
   await waitFor(m, v.id, x => x.done > 100 * 1024);
-  assert.ok(fs.readdirSync(tempDir).some(f => f.endsWith('.sgpart')), 'part file lives in temp dir');
-  assert.ok(!fs.existsSync(path.join(tmp, 'tempdir', 'out', 't.bin.sgpart')), 'not next to the destination');
+  assert.ok(fs.readdirSync(tempDir).some(f => f.endsWith('.part')), 'part file lives in temp dir');
+  assert.ok(!fs.existsSync(path.join(tmp, 'tempdir', 'out', 't.bin.part')), 'not next to the destination');
   const d = await waitFor(m, v.id, x => x.status === 'complete', 30000);
   const st = fs.statSync(path.join(d.saveDir, d.fileName));
   assert.strictEqual(st.mtime.toISOString(), '2015-10-21T07:28:00.000Z', 'Last-Modified applied');
@@ -212,6 +212,45 @@ test('capture rules: file types, MIME types, excluded sites and addresses', asyn
   assert.strictEqual(c({ url: 'http://a.example/thing.xyz', extraTypes: ['xyz'] }), true);
   assert.strictEqual(c({ url: 'ws://a.example/x.exe' }), false);
   await m.shutdown();
+});
+
+test('browser downloads of every file type are taken over; page resources and exclusions are not', async () => {
+  const m = mk('alltypes', { noTakeoverSites: ['*.noisy.example'] });
+  const c = x => m.captureCheck(x).capture;
+  for (const f of ['notes.txt', 'photo.jpg', 'logo.png', 'anim.gif', 'data.json', 'readme.md', 'file.unknownext', 'noext'])
+    assert.strictEqual(c({ url: 'http://a.example/' + f, browserDownload: true }), true, f);
+  assert.strictEqual(c({ url: 'http://a.example/photo.jpg' }), false, 'not a browser download (capture proxy): images stay in the page');
+  assert.strictEqual(c({ url: 'http://x.noisy.example/notes.txt', browserDownload: true }), false, 'excluded site still wins');
+  m.setSettings({ captureAllTypes: false });
+  assert.strictEqual(c({ url: 'http://a.example/notes.txt', browserDownload: true }), false, 'off: only the listed types');
+  assert.strictEqual(c({ url: 'http://a.example/a.zip', browserDownload: true }), true);
+  await m.shutdown();
+});
+
+test('every common file type lands in its category; old saved category lists get Images once', async () => {
+  const m = mk('cats');
+  const cat = f => m.add({ url: 'http://a.example/' + f, startNow: false }).category;
+  const want = { 'a.pdf': 'documents', 'a.txt': 'documents', 'a.xlsx': 'documents', 'a.jpg': 'images', 'a.png': 'images', 'a.webp': 'images',
+    'a.svg': 'images', 'a.zip': 'compressed', 'a.7z': 'compressed', 'a.tar': 'compressed', 'a.mp3': 'music', 'a.flac': 'music',
+    'a.mp4': 'video', 'a.mkv': 'video', 'a.exe': 'programs', 'a.apk': 'programs', 'a.weird': 'general' };
+  for (const [f, id] of Object.entries(want)) assert.strictEqual(cat(f), id, f);
+  await m.shutdown();
+
+  // a state file from before Images existed; the user had put png into a category of their own
+  const dir = path.join(tmp, 'oldcats', 'data');
+  fs.mkdirSync(dir, { recursive: true });
+  const old = [{ id: 'general', name: 'General', exts: [], dir: tmp }, { id: 'documents', name: 'Documents', exts: ['pdf'], dir: tmp },
+    { id: 'shots', name: 'Shots', exts: ['png'], dir: tmp }];
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ settings: {}, categories: old }));
+  const a = new Manager({ dataDir: dir }).load();
+  const ids = a.categories.map(x => x.id);
+  assert.deepStrictEqual(ids, ['general', 'documents', 'images', 'shots'], 'Images inserted after Documents');
+  assert.ok(!a.categories.find(x => x.id === 'images').exts.includes('png'), 'png stays in the user category');
+  a.setCategories(a.categories.filter(x => x.id !== 'images'));
+  a.saveNow(); await a.shutdown();
+  const b = new Manager({ dataDir: dir }).load();
+  assert.ok(!b.categories.some(x => x.id === 'images'), 'a deleted Images category stays deleted');
+  await b.shutdown();
 });
 
 test('Download All Links collection: dedupes, derives names, items can be renamed on add', async () => {

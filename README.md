@@ -1,211 +1,365 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="Advance Download Manager" width="200">
+<img src="docs/images/hero.png" alt="Advance Download Manager: download everything, faster" width="100%">
+
+<br>
 
 # Advance Download Manager
 
-### Download all types of files — faster. Free, open source, native on Windows.
-
-Archives · installers · ISOs · documents · music · video · anything with a link — segmented, resumable and self-tuning, with your browser taken over automatically
-
-<br>
-
-[![Release](https://img.shields.io/github/v/release/kaushalsah606/ADM---Advance-Download-Manager-?style=for-the-badge&color=1769e0&label=latest)](https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/kaushalsah606/ADM---Advance-Download-Manager-/ci.yml?style=for-the-badge&label=tests)](https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/actions)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge)](LICENSE)
-![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4?style=for-the-badge&logo=windows&logoColor=white)
-![Node 20+](https://img.shields.io/badge/node-%E2%89%A5%2020-339933?style=for-the-badge&logo=node.js&logoColor=white)
-
-[**⬇ Download for Windows**](https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/releases/latest) ·
-[Features](#-features) ·
-[Screenshots](#-screenshots) ·
-[Videos](#-videos-too) ·
-[Browser integration](#-browser-integration) ·
-[Docs](#-documentation)
+**A free, open-source download manager for Windows, Linux and macOS.**<br>
+Segmented and self-tuning, resumes anything, takes over your browser, and handles torrents, videos and archives. A free alternative to IDM.
 
 <br>
 
-<img src="docs/images/main-window.png" alt="Advance Download Manager main window" width="900">
+[![Latest release](https://img.shields.io/github/v/release/kaushalsah606/Advance-Download-Manager-ADM-?style=for-the-badge&color=2563eb&label=latest)](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/kaushalsah606/Advance-Download-Manager-ADM-/ci.yml?style=for-the-badge&label=tests)](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/actions)
+[![Downloads](https://img.shields.io/github/downloads/kaushalsah606/Advance-Download-Manager-ADM-/total?style=for-the-badge&color=7c3aed)](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=for-the-badge)](LICENSE)
+![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4?style=for-the-badge&logo=windows&logoColor=white)
+![Linux and macOS](https://img.shields.io/badge/Linux%20%C2%B7%20macOS-builds-333?style=for-the-badge&logo=linux&logoColor=white)
+
+[![Up to 7x faster](https://img.shields.io/badge/%E2%9A%A1%20speed-up%20to%207%C3%97%20faster-f59e0b?style=for-the-badge)](#-speed-measured)
+[![Free and open source](https://img.shields.io/badge/%F0%9F%92%AF%20free-%26%20open%20source-16a34a?style=for-the-badge)](LICENSE)
+[![Torrents fully supported](https://img.shields.io/badge/%F0%9F%A7%B2%20torrents-fully%20supported-7c3aed?style=for-the-badge)](#-torrents-done-properly)
+[![Videos from 1,000+ sites](https://img.shields.io/badge/%E2%96%B6%EF%B8%8F%20videos-1%2C000%2B%20sites-dc2626?style=for-the-badge)](#%EF%B8%8F-videos-too)
+[![No ads, no telemetry](https://img.shields.io/badge/%F0%9F%94%92%20privacy-no%20ads%20%C2%B7%20no%20telemetry-0ea5e9?style=for-the-badge)](#-private-and-secure)
+[![Browser extensions](https://img.shields.io/badge/%F0%9F%8C%90%20browsers-Chrome%20%C2%B7%20Edge%20%C2%B7%20Firefox%20%C2%B7%20Safari-2563eb?style=for-the-badge)](#-takes-over-your-browser)
+
+### ⚡ Up to 7× faster &nbsp;·&nbsp; 💯 100% free &amp; open source &nbsp;·&nbsp; 🧲 Torrents fully supported
+
+<br>
+
+### [⬇&nbsp; Download for Windows](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases/latest)
+
+<sub>Installer or portable zip · no account · no ads · no telemetry</sub>
+
+<br>
+
+[Highlights](#-highlights) · [Screenshots](#-a-closer-look) · [Torrents](#-torrents-done-properly) · [Videos](#-videos-too) · [Browser](#-takes-over-your-browser) · [All features](#-every-feature) · [Star history](#-star-history)
 
 </div>
 
----
+<br>
 
-## ✨ Why Advance Download Manager?
+## ✨ Highlights
 
-| | |
-|---|---|
-| 📁 **Every kind of file** | Zip, rar and ISO images, installers, PDFs and documents, music, video, images, disk images, big game files: over **HTTP, HTTPS, FTP, HLS, DASH and RTMP**, with logins, cookies and proxies. Files are sorted into categories and saved in your `Downloads` folder. |
-| ⚡ **Fast, and tuned for your line** | Splits every file into live segments and **measures the real speed**: more connections only while they help, fewer when a server gets slower. **Turbo** removes every limit with one click. |
-| ▶️ **Videos too** | A **Download this video** button over playing videos (YouTube, Facebook, Instagram, TikTok and 1,000+ sites): pick a quality and press *Download*. The video tools are **included**: nothing else to install. |
-| 🌐 **Takes over your browser** | Chrome, Edge and Firefox extensions pair themselves with the app (one *Allow*). Downloads, media on the page, *download all links*, right-click menu. |
-| 🪟 **A real Windows app** | Own window, tray icon, notifications (click one to open the folder), installer and portable zip. English interface, dark mode. |
-| 🔁 **Never starts over** | Resume after failures, restarts and power cuts. Queues, scheduler, speed limiter, quota, completion actions. |
-| 🔒 **Private by design** | Everything stays on `127.0.0.1`. No account, no ads, no telemetry. MIT licensed. |
+<table>
+<tr>
+<td width="33%" valign="top">
 
----
+### ⚡ Fast, and it knows why
+Every file is split into live segments. **Auto-tune** measures the real speed and keeps extra connections only while they help. **Turbo** removes every limit with one click.
+
+</td>
+<td width="33%" valign="top">
+
+### 🧲 Torrents built in
+Magnet links and `.torrent` files, with DHT, peer exchange, uTP, UPnP and local peer discovery. Pick files, download in order, set sharing limits, add RSS feeds with rules.
+
+</td>
+<td width="33%" valign="top">
+
+### ▶️ Videos from 1,000+ sites
+A **Download this video** button over playing videos. Whole **playlists and channels**, **subtitles**, and audio as MP3, Opus or FLAC. The video engine ships with the app.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🔁 Never starts over
+Resumes after errors, restarts and power cuts, and checks the server still has the same file. Queues, scheduler, speed limiter and quotas. With a **kill switch**, nothing leaves except through your VPN.
+
+</td>
+<td valign="top">
+
+### 📦 Archives & checksums
+Extracts zip (also password-protected: AES and ZipCrypto), tar, gz, xz and tar.xz itself (7z, rar and bz2 with 7-Zip). **Repairs damaged zips** by downloading only the broken parts. MD5, SHA-1 and SHA-256 checks for any download.
+
+</td>
+<td valign="top">
+
+### 🌐 Takes over your browser
+Extensions for Chrome, Edge, Brave, Opera, Vivaldi, Firefox (and LibreWolf, Waterfox, Floorp, Zen) and Safari that connect by themselves. Downloads, form downloads, magnet links, media on the page, *download all links*, a popup with your downloads.
+
+</td>
+</tr>
+</table>
+
+<br>
+
+## 🖼 A closer look
+
+<div align="center">
+
+<img src="docs/images/main-window.png" alt="Main window with downloads running, paused, queued and complete" width="100%">
+
+<sub><b>The main window</b>: live speed and time left per download, a map of every connection's part of the file, categories and queues.</sub>
+
+<br><br>
+
+<img src="docs/images/main-window-dark.png" alt="Main window in dark mode" width="100%">
+
+<sub><b>Dark mode</b> follows Windows automatically.</sub>
+
+</div>
+
+<br>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/add-url.png" alt="Download file info window"><br><sub><b>Download file info</b>: name, size, category, folder and an optional checksum before anything starts. <i>List files</i> shows what is inside a zip, an FTP folder or a GitHub release.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/options-torrents.png" alt="Options, Torrents"><br><sub><b>Options</b>: every section in one list, settings in cards, switches instead of check boxes.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/images/menu-tasks.png" alt="Tasks menu"><br><sub><b>Tasks menu</b>: new downloads, torrent files, magnet links, videos, batches, site grabber, import and export.</sub></td>
+<td valign="top"><img src="docs/images/menu-torrent.png" alt="Add Torrent menu"><br><sub><b>Add Torrent</b>: open a file, paste a magnet link, manage RSS feeds and torrent settings.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/images/options-connection.png" alt="Options, Connection"><br><sub><b>Connection</b>: Turbo, auto-tune, per-server limits, site rules and the speed limiter.</sub></td>
+<td valign="top"><img src="docs/images/options-torrents-dark.png" alt="Options in dark mode"><br><sub><b>Options in dark mode</b>.</sub></td>
+</tr>
+</table>
+
+<br>
 
 ## 🚀 Get started
 
 | | |
 |---|---|
-| 🪟 **Windows installer** | [`AdvanceDownloadManager-<version>-win-x64-Setup.exe`](https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/releases/latest). Per-user (no admin needed), Start-menu entry, optional desktop icon and start with Windows. |
-| 📦 **Portable** | [`…-win-x64-portable.zip`](https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/releases/latest): unzip anywhere, run `AdvanceDownloadManager.exe`. |
-| 🧑‍💻 **From source** (any OS) | `git clone https://github.com/kaushalsah606/ADM---Advance-Download-Manager-.git` → `npm start` (Node.js ≥ 20, nothing to install). Open the printed address in your browser. |
+| 🪟 **Installer** | [`AdvanceDownloadManager-<version>-win-x64-Setup.exe`](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases/latest). Installs for your account only (no admin rights), with a Start-menu entry and an optional desktop icon. |
+| 📦 **Portable** | [`…-win-x64-portable.zip`](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases/latest). Unzip anywhere and run `AdvanceDownloadManager.exe`. |
+| 🐧 **Linux** | `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE), an AppImage or a `.tar.gz`, for x64 and ARM, on the [releases page](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases/latest). The interface opens in your browser. |
+| 🍎 **macOS** | A `.tar.gz` for Apple Silicon or Intel, or the Homebrew formula from the release (`advance-download-manager.rb`, in a tap). The interface opens in your browser. |
+| 🧭 **Safari extension** | `advance-download-manager-safari-<version>.zip` on the [releases page](https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/releases/latest): unzip, open the app once, then turn on the extension in *Safari → Settings → Extensions*. The app is not signed by Apple, so first turn on *Develop → Allow Unsigned Extensions*. |
+| 🧑‍💻 **From source** (any OS) | `git clone https://github.com/kaushalsah606/Advance-Download-Manager-ADM-.git` then `npm start` (Node.js 20 or newer, no dependencies to install). Open the address it prints. |
 
-**Needs:** the Microsoft Edge WebView2 Runtime (already on Windows 11 and current Windows 10; the app offers to download it if missing).
+Needs the Microsoft Edge **WebView2 Runtime**, which is already on Windows 11 and current Windows 10. The app offers to install it if it is missing.
 
-> **About the signature.** The executables and installer are Authenticode-signed with a timestamp. Unless the release notes say a CA certificate was used, the signature is **self-signed**: it proves the files were not changed after signing, but Windows SmartScreen shows "unknown publisher" until a CA-issued certificate is used. Check every download against `SHA256SUMS.txt`. How to get a trusted signature: [docs/SIGNING.md](docs/SIGNING.md).
+> [!NOTE]
+> **About the signature.** The app and installer are Authenticode-signed with a timestamp. Unless a release says a CA certificate was used, the signature is **self-signed**: it proves the files were not changed after signing, but Windows SmartScreen shows "unknown publisher". Check every download against `SHA256SUMS.txt`. How to get a trusted signature: [docs/SIGNING.md](docs/SIGNING.md).
 
----
+<br>
 
-## 🖼 Screenshots
+## ⚡ Speed, measured
 
-<table>
-<tr>
-<td width="50%"><img src="docs/images/add-url.png" alt="Add new download"><br><sub><b>Add URL</b> opens with the link you copied last already pasted.</sub></td>
-<td width="50%"><img src="docs/images/options-connection.png" alt="Options, connections"><br><sub><b>Options → Connection</b>: auto-tune, Turbo, limits.</sub></td>
-</tr>
-</table>
+* **Dynamic segmentation.** A free connection always takes half of the largest part left. A 64-byte overlap check catches servers that send the wrong bytes.
+* **Auto-tune** (on by default) starts with 8 connections, tries more, and keeps them only when the speed improves by at least 15 %. It tries fewer when more make it worse, and tests again during long downloads. Up to 32 connections, or 64 in Turbo.
+* **No time wasted at the start.** The first request already downloads, and disk writes happen in the background, so the network never waits for the disk.
+* **Slow and stuck connections are replaced.** A connection far below the others' speed reconnects, and a request that never answers loses its part to a free connection.
+* **Servers' limits are remembered.** When a server refuses extra connections, the app asks for fewer next time instead of wasting retries.
 
----
+| Test | Fixed connections | Auto-tune |
+|---|---|---|
+| Mock server, best at 6 to 8 connections | 18.2 s (32 connections) | **6.1 s** |
+| Mock server, limited per connection | 21.7 s (4 connections) | **3.1 s** |
+| Real public test server | 1.0 MB/s (8 connections) | **3.7 MB/s** |
 
-## 🎯 Features
+No download manager can be faster than your line or the server's own limit.
 
-### ⚡ Speed
+<br>
 
-* **Dynamic segmentation:** the largest remaining part is always split in half for a free connection; a 64-byte overlap check detects broken servers and falls back to one connection.
-* **Self-tuning connection count** (*Options → Connection → Auto-tune*, on by default): starts with 8, measures, tries more, keeps them only if the speed really improves (≥ 15 %), tries fewer when more makes it worse, and re-tests during long downloads. Up to 32 (Turbo: 64).
-* **⚡ Turbo mode** (toolbar button, *Downloads* menu or tray): no speed limiter, no quota pause, more connections at once; it backs off by itself if a server refuses them.
-* **Honest numbers:** on a mock server that is best at 6 to 8 connections, auto-tune finished in **6.1 s vs 18.2 s** for a fixed 32 connections; on a per-connection-limited server **3.1 s vs 21.7 s** for a fixed 4. On a real public test server the old fixed 8 connections gave **1.0 MB/s**, auto-tune **3.7 MB/s**. No downloader can beat your line or the server's own limit.
-* **Readable speeds:** B/s, KB/s below 1 MB, MB/s below 1 GB, then GB/s.
+## 🧲 Torrents, done properly
 
-### 📥 Downloading
+* **Magnet links and `.torrent` files**, from a file, a web address or your browser. Windows can open them with the app.
+* **Choose files before and during the download**, see files, peers and trackers in the details panel, and see each piece checked.
+* **Download in order** to watch while it downloads, with the first and last pieces of each file first.
+* **Finds peers everywhere**: trackers, the DHT, peer exchange, local peer discovery and an optional public tracker list.
+* **Connects the way peers expect**: TCP and uTP (BitTorrent over UDP with LEDBAT congestion control), and UPnP or NAT-PMP opens the port on your router.
+* **Encrypted peer connections** (MSE/PE), preferred by default and optionally required, so internet providers can't tell the traffic is BitTorrent.
+* **Private when you want it**: send torrents through a SOCKS5 proxy (everything that could go around it is switched off), set an upload limit for each torrent, and the engine rests when no torrent runs.
+* **Shares fairly**: uploads while downloading with tit-for-tat, and you set sharing limits by ratio or time.
+* **Safer by default**: an IP blocklist, and no trackers or peers on your own computer or local network. Unsafe file names are refused.
+* **RSS feeds with rules**: watch feeds and add new episodes by keywords, regular expressions or episode numbers.
 
-* **Protocols:** HTTP/HTTPS (Basic, Digest, NTLMv2, cookies, redirects, `multipart/byteranges`), FTP (passive, resume), HLS/m3u8 (AES-128), DASH/MPD (merged with FFmpeg), RTMP (to FLV).
-* **Proxy:** none, system, sandboxed **PAC script**, manual per protocol, SOCKS 4/5, bypass list.
-* **Management:** categories, download and sync queues, scheduler, completion actions (exit, shut down, hang up, run a program), batch download (`img*.jpg`), **Site Grabber**, zip preview, duplicate-link policy, virus-check hook, Dial-Up/VPN with redial.
-* **Import / export:** `.ief` / `.ef2` text lists, JSON, plain text.
-* **Files land in your `Downloads` folder** by default (change per category in *Options → Save To*).
-
-### 🪟 Windows app
-
-* Native window, tray icon (*Open*, *Start main queue*, *Stop all*, *Turbo*, *Exit*), live speed in the tooltip, and a **"Download complete" notification — click it to open the folder** with the file selected.
-* **Add URL pastes the link you copied last.** Copying a link shows *"Download this link? (click here)"*.
-* In-app dialogs only: no browser-style boxes, permission pop-ups or page right-click menu.
-* One instance (starting it again brings the window forward), **starts with Windows by default** (in the tray; switch off in *Options → General*), `--minimized`, `--quit`, `/d URL /p dir /f name /q` command line.
-* **Updates:** *Help → Check for updates* downloads the release, verifies it against `SHA256SUMS.txt` and installs it only after you click *Install now*.
-
-### 🔔 Download File Info and duplicates
-
-Every **captured** download (browser, copied link, other programs) opens **Download File Info** first: URL, **Category**, **Save As**, *Remember this path*, description, file icon, size and type from the server, and **Preview** (lists the files inside a ZIP without downloading it). Choose **Start Download**, **Download Later** or **Cancel**.
-
-If a link is **already in your list**, the app shows the existing entry and lets you add a numbered copy (`file_2.zip`), overwrite, or keep / resume the existing one, and can remember your choice.
-
----
+<br>
 
 ## ▶️ Videos too
 
-Play a video in your browser and click **Download this video** (or use the toolbar popup, the right-click menu, or *Tasks → Download video from a page address…*). A window shows the thumbnail, title, site and length and a list of **qualities with sizes** (best first, down to 144p, *Audio only* and *MP3*). Pick one, choose the folder and press **Download**: it behaves like any other download (progress, speed, pause and resume, queue, notifications).
+Play a video in your browser and click **Download this video**. You can also use the toolbar popup, the right-click menu or *Tasks → Download video from a page address…*. You see the thumbnail, title and length, and **every quality with its size**, down to 144p. When a site does not have the quality you picked, the next lower one is used. The download then behaves like any other: progress, pause and resume, queues and notifications.
+
+* **Playlists and channels**: the videos are listed 100 at a time with *Load more*. Tick the ones you want and pick one quality for all. Each becomes its own numbered download in a folder named after the list, through the main queue.
+* **Subtitles**: pick a language, the uploader's own or an automatic caption. It is saved next to the video as `.srt`, or embedded in the MP4.
+* **Audio only**: the original sound, **MP3** (best variable bitrate, or 320 to 128 kbit/s), **Opus** (kept as it is when the original is Opus) or **FLAC** (lossless).
+* **Page title first**: optionally, file names start with the title of the page the video was on (*Options → Video*).
 
 <details>
 <summary><b>Details and limits</b></summary>
 
-* **Nothing to install:** the video engine is included in the installer and the portable zip and checked when the release is built. *Options → Video* shows it and can update it.
-* **YouTube** is read directly, without signing in; videos from other sites are read by the built-in video engine, which automatically tries other ways if a site rejects the first request.
-* **Logins:** the browser's cookies for the site are passed to the app so videos that need a login work; they are used only for that download and deleted afterwards. In feeds (Facebook, Instagram, TikTok, X) the post's own address is used.
-* **Right-click menu:** on a link to a video page, on selected text that is a web address, on a page, video, audio or image.
-* **Limits:** DRM-protected videos (Netflix, Disney+ …) and live streams are not supported. Sites change and sometimes refuse connections they consider automated (TikTok and YouTube may); the dialog shows the reason, and updating the video engine in *Options → Video* usually helps. **Only download videos you have the right to download — the terms of some sites forbid it.**
+* **Nothing to install.** The video engine (yt-dlp and FFmpeg) ships with the installer and portable zip, checked against its published checksums. *Options → Video* shows it and updates it.
+* **Signed-in videos** work: the browser passes the site's cookies for that one download, and they are deleted afterwards.
+* **Limits:** DRM-protected videos (Netflix, Disney+ and similar) are not supported. A live stream by its own address (.m3u8 or .mpd) is recorded until you press Stop. Some sites refuse connections they consider automated; the app shows why, and updating the video engine usually helps. **Only download videos you have the right to download.** The terms of some sites forbid it.
 
 </details>
 
----
+<br>
 
-## 🌐 Browser integration
+## 🌐 Takes over your browser
 
-1. **Install the extension once.** The installer's last page offers *Set up the browser extension*, and *Options → Browser* has buttons that open the extension folder and each browser's extensions page. Chrome/Edge: *Developer mode* → *Load unpacked* → `browser-extension\chrome`. Firefox: *Load Temporary Add-on* → `browser-extension\firefox\manifest.json`. (Store packages and listing text are ready in [docs/STORE-LISTING.md](docs/STORE-LISTING.md).)
-2. **That's all.** The extension finds the app, and the app asks **"Allow this browser extension to connect?"**. Press *Allow* once. No port or token to copy; the connection survives restarts.
-3. From then on browser downloads are taken over while the app is running.
+1. **Install the extension once.** The installer's last page offers *Set up the browser extension*, and *Options → Browser* opens the extension folder and each browser's extensions page.
+2. **That's it.** The app registers itself with Chrome, Edge, Brave, Vivaldi, Firefox and the browsers built on it (LibreWolf, Waterfox, Floorp, Zen), on Windows, Linux and macOS, so the extension connects without any pairing. Otherwise you press *Allow* once.
+3. Browser downloads now go to the app while it is running, including downloads that start from a submitted form. When the app is closed, the browser keeps downloading as usual.
 
-**In the toolbar popup:** connection status, **Take over downloads** and **Download button on videos** switches, **Show on this site** (hide the video button for one website only), media found on the page, *Download video from this page* and *Download all links on this page*. The same settings are in the extension's Options page, in a light or dark design that follows your browser.
+*Options → Browser → Test browser integration* checks that everything works, and so does the button of the same name in the extension's options. The extension can also pass the browser's proxy or VPN to the app. **Safari** (macOS): install the Safari app from the release page. Safari doesn't let extensions take over downloads, so there you use the right-click menu and the toolbar button.
+
+The toolbar popup shows the connection status and the app's downloads (progress, pause, resume, open), takes a pasted link, and switches the takeover and the video button on or off, also for a single site. It lists the media found on the page and offers *Download all links* and *all images on this page*. Hold **Alt** while clicking a link to keep that download in the browser. Magnet links open in the app. The right-click menu can download all links in a selection. Shortcuts: *Alt+Shift+V* (video), *Alt+Shift+L* (all links), *Alt+Shift+D* (open the app).
 
 <details>
-<summary><b>Catching downloads of other programs (Windows)</b></summary>
+<summary><b>Catching downloads of other programs</b></summary>
 
-*Options → Browser → Catch plain-HTTP downloads from every program* routes the plain-`http://` traffic of **all** programs through the app's capture proxy, so a download started by any Windows program that follows the system proxy settings is taken over. The proxy script ends every answer in `DIRECT`, so the internet keeps working if the app is closed or crashes; your previous setting is restored when you switch it off or quit, and repaired at the next start after a crash. HTTPS is never decrypted, so HTTPS downloads of non-browser programs cannot be captured (browsers are covered by the extension). Off by default.
+*Options → Browser → Capture proxy for one program* runs a local proxy (port 6801 by default). Set it as the HTTP proxy of a single program, and that program's plain-HTTP file downloads come to the app while everything else passes through.
+
+*Options → Browser → Catch plain-HTTP downloads from every program* (Windows) sends the plain-`http://` traffic of all programs that follow the Windows proxy settings through the app. The proxy script always falls back to a direct connection, so the internet keeps working if the app is closed. Your previous setting comes back when you switch it off. HTTPS is never decrypted, so only browsers (through the extension) can hand over HTTPS downloads. Off by default.
 
 </details>
 
----
+<br>
+
+## 🎯 Every feature
+
+<details open>
+<summary><b>📥 Protocols and downloading</b></summary>
+
+* **HTTP and HTTPS**: Basic, Digest and NTLMv2 logins, cookies, redirects, `multipart/byteranges`.
+* **FTP**, **FTPS** (`ftps://` and `ftpes://`, login and data encrypted) and **SFTP** (password or key login, host key remembered, segmented).
+* **Sites that make it hard**: "your download will start in a moment" pages and Google Drive's virus-scan warning are followed, Cloudflare bot checks are explained, a 403 is retried like a browser (User-Agent and a browser-like TLS hello), and Google Docs, Sheets and Slides are saved as Word, Excel and PowerPoint.
+* **Debrid accounts**: Real-Debrid, AllDebrid, Premiumize, TorBox and Mega-Debrid for file-host links.
+* `thunder://`, `flashget://` and `qqdl://` links, and **Click'n'Load** from link sites (asked once per site).
+* **BitTorrent** with magnet links (see [Torrents](#-torrents-done-properly)), and **Metalink** with mirrors, fail-over and a checksum check.
+* **HLS** (AES-128, and SAMPLE-AES with a plain key through FFmpeg), **DASH** (merged with FFmpeg), **RTMP** and **RTMP over HTTP** (`rtmpt`).
+* **Live streams recorded**: live HLS and live DASH (numbered segments or a timeline) from the live edge until you press Stop, which keeps the recording.
+* **List files before downloading** from an FTP folder, an "Index of" page, a GitHub release, a Hugging Face repository or a zip on a server. Tick only what you want. From a zip, only the picked files are fetched.
+* **Downloads behind a form** ("I agree, download" pages): the extension keeps the form, and the app sends it again (POST, same fields and encoding) instead of fetching the wrong page.
+* **Site rules**: a User-Agent, extra headers, a connection count and a proxy for each site. Browser-like request headers, a connection timeout and "a web page instead of the file is an error" are in *Options → Connection*.
+* **Proxies**: system settings, PAC scripts (sandboxed), manual per protocol, SOCKS 4 and 5, and a bypass list. The extension can also pass the browser's proxy (or a VPN extension's) for one download.
+* **One network adapter with a kill switch**: everything leaves through the adapter you choose (your VPN, for example), name lookups included, or nothing is sent. Downloads pause while it is down and continue when it is back.
+* **Passwords in Windows Credential Manager** (the Keychain on macOS, the Secret Service on Linux), never in the settings file.
+
+</details>
+
+<details>
+<summary><b>🗂 Organising</b></summary>
+
+* Categories with their own folders. Files land in your `Downloads` folder by default.
+* Download and sync **queues**, a **scheduler**, a **speed limiter** (also one that applies only while you use other programs) and a download **quota**.
+* **When done**: exit, sleep, shut down, hang up or run a program, for a download, a queue or a grabber project.
+* **Batch downloads** (`img*.jpg`), a **site grabber**, a duplicate-link policy and a virus-check hook.
+* **Download all links** groups them into **packages**: split-archive volumes together, each link checked online, and per package a folder, the archive password, *Extract when done* and *Delete archives*.
+* **Picture galleries** (Flickr, Imgur, DeviantArt, Wikimedia Commons …) through gallery-dl, and **Download all images on a page** from the browser.
+* **Custom DNS**: Cloudflare, Google, Quad9, AdGuard, NextDNS or your own server, over HTTPS, TLS or plain DNS.
+* **Keeps the computer awake** while downloading, and can **put it to sleep** (or turn it off) when a queue is done.
+* The address and folder boxes remember the last 20 entries; downloads from private browser windows are never saved in the list.
+* **Import and export** as `.ief` / `.ef2` lists, JSON or plain text.
+* **Sparse files** on Windows, so big downloads don't pause while disk space is filled with zeros.
+* **Search** the list as you type, **find** with *F3*, and choose and order the columns.
+
+</details>
+
+<details>
+<summary><b>✅ Files you can trust</b></summary>
+
+* **Checksums**: type an MD5, SHA-1, SHA-256, SHA-384 or SHA-512 value and the finished file must match. Hashes the server announces are checked too.
+* **Safe resume**: if the file changed on the server, the download starts again instead of mixing two versions.
+* **Free disk space** is checked before a download starts.
+* **Archives**: extracted on request or automatically, including password-protected zips (WinZip AES-128/192/256 and ZipCrypto) and `.xz` / `.tar.xz` without 7-Zip. A wrong password is said plainly. Unsafe names and zip bombs are refused, and every entry must match its size and CRC-32 (or its AES tag).
+* **Stop and keep** for streams that never end, such as a radio or a camera.
+
+</details>
+
+<details>
+<summary><b>🪟 A real Windows app (and Linux and macOS)</b></summary>
+
+* A native window, a tray icon with live speed, and a **"Download complete" notification**: click it to open the folder with the file selected.
+* **Add URL pastes the link you copied last.** Copying a link offers to download it.
+* One instance, **starts with Windows** in the tray (switch off in *Options → General*), and an in-app updater that checks `SHA256SUMS.txt` and installs only when you click.
+* **Command line**: `/d URL /p folder /f name /q`, and `list`, `show`, `pause`, `resume` and `remove` for the running app.
+* **Local API** for other programs ([API.yml](API.yml)), with an optional API key.
+* **Linux and macOS**: the same engine, with the interface in your browser. `.deb`, `.rpm`, AppImage, `.tar.gz` and Homebrew. The browser extensions connect there by themselves too.
+
+</details>
+
+<br>
+
+## 🔐 Private and secure
+
+* Everything runs on `127.0.0.1`. There is no account, no ads and no telemetry.
+* The engine rejects foreign `Host` headers and needs a token on every call. Only the browser extensions get CORS access.
+* The window shows only the app's own page, and links open in your default browser.
+* Logins are sent only when a server asks. Exports never contain passwords or cookies.
+* **Passwords are kept in the system's password store**: Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux. That covers site logins, proxy passwords, the debrid key, the dial-up password and the API key. They are never written to the settings file, and an old settings file is moved over on the first start.
+* **Network adapter binding with a kill switch** (*Options → Connection*): downloads, torrents, FTP, SFTP, DNS and the video tools leave only through the adapter you choose (your VPN, for example). If it drops, nothing is sent and downloads pause until it is back.
+* **Encrypted DNS**: DNS over HTTPS or TLS with Cloudflare, Google, Quad9, AdGuard, NextDNS or your own server.
+* **Torrents through SOCKS5**, with everything that could go around the proxy switched off.
+* Updates come only from this repository's releases and are checked by SHA-256.
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+<br>
 
 ## 🧰 Development
 
 ```bash
-npm start                                   # source run: engine + UI
-node bin/advance-download-manager.js /d https://host/file.zip /p D:\dl /f name.zip /q
-npm test                                    # 154 integration tests (local mock servers, no internet)
-npm i --no-save jsdom && npm run test:ui    # 72 UI checks against the real page
-npm run build:extensions                    # dist/chrome and dist/firefox
+npm start                                   # run from source: engine + UI
+npm test                                    # 359 tests against local mock servers (no internet)
+npm i --no-save jsdom && npm run test:ui    # 134 UI checks against the real page
+npm run build:extensions                    # dist/chrome, dist/firefox and dist/safari
 npm run release                             # Windows: native app, installer and portable zip in release/
-npm run test:e2e                            # Windows: real Edge, Firefox, native window, PC-wide capture, OS commands
+node scripts/build-unix.js && node scripts/package-unix.js   # Linux / macOS: the program and its packages
+sh scripts/build-safari.sh                  # macOS: the Safari extension app (Xcode)
+npm run test:e2e                            # Windows: real Edge, Firefox, native window, PC-wide capture
 ```
 
-State is kept in `~/.advance-download-manager/`. Details: [docs/BUILD.md](docs/BUILD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+State is kept in `~/.advance-download-manager/`. More in [docs/BUILD.md](docs/BUILD.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
----
+<details>
+<summary><b>How it is verified</b></summary>
 
-## 🔐 Security model
-
-The engine listens on `127.0.0.1` only, rejects foreign `Host` headers and requires a token on every call; only browser-extension origins get CORS access. The window shows only `http://127.0.0.1` pages, other links open in your default browser, WebView2 developer tools are off, and the page can ask the window for one thing only: a web address from the clipboard. Credentials are sent only after a server challenges. Exports never contain passwords or cookies. PAC scripts run in a `vm` sandbox with a time limit (load only PAC files you trust). HTTPS is never decrypted. Update downloads are limited to this repository's releases and checked by SHA-256. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
-
----
-
-## ✅ Verification
-
-| Area | How it was verified |
+| Area | How |
 |---|---|
-| Engine, protocols, UI logic | **154 automated tests** (mock servers, no internet) and **72 UI checks** against the real page |
-| Speed | `test/tuner.test.js` (simulated servers: best at 8 connections and worse beyond, too-high start, a faster line mid-download, noise, stalls), `test/autotune.test.js` and `test/turbo.test.js` against throttled mock servers |
-| YouTube videos | `test/youtube.test.js` (address parsing, ranged download with resume); manually against a real video (1080p H.264 + AAC) |
-| Video downloads (other sites) | `test/video.test.js` with a stand-in video engine: quality choices, command-line safety, request → quality → download → merge, pause / resume, error explanations |
-| Chrome / Edge extension | Real Edge, 19 checks (pairing, takeover, media sniffing, the video button, cookie hand-over, popup) |
-| Firefox extension | Real Firefox, 17 checks |
-| Native window and tray | Real host + WebView2, 28 checks (window, tray menu, single instance, Download File Info, duplicate dialog, notification click, clipboard paste in Add URL) |
-| PC-wide capture | 12 checks; changes the real per-user proxy-script setting and always restores it |
-| Tray (source mode), OS commands | 7 and 5 checks (including a real `shutdown /s /t 60` started and cancelled at once) |
-| Installer and portable zip | install, native-window test against the installed files and the unzipped portable build, upgrade over a running instance, uninstall |
+| Engine, protocols, torrents, uTP | **359 automated tests** against local mock servers and peers, on Windows and Linux with Node 20 and 22 for every change |
+| User interface | **134 UI checks** against the real page |
+| Speed | Simulated and throttled servers: best at 8 connections, a too-high start, a faster line mid-download, stalls |
+| Chrome / Edge extension | Real Edge, 40 checks: pairing, takeover, form downloads, the popup, magnet links, Alt+click, the selection, the integration test, giving downloads back, media, the video button, cookie hand-over |
+| Firefox extension | Real Firefox, 18 checks |
+| Linux and macOS | Built, packaged, installed and started on GitHub's Linux (x64, ARM) and macOS (Apple Silicon, Intel) machines |
+| Native window and tray | Real host and WebView2, 28 checks |
+| Installer and portable zip | Install, run, upgrade over a running copy, uninstall |
 
-Browser tests trigger takeover through the browser's downloads API (headless browsers raise no download events for page clicks); tray menu items are invoked programmatically, not with a physical mouse. The native-window test is timing-sensitive and can fail now and then on a busy PC.
+</details>
+
+<br>
 
 ## ⚠️ Known limits
 
-* Not built on purpose: licensing / registration and kernel-level capture drivers.
-* Not implemented: `rtmpe` / `rtmpt`, live DASH, DRM-protected DASH, languages other than English.
-* Video downloads depend on the sites: YouTube and TikTok may refuse connections they consider automated, and live streams and DRM are not supported.
-* Browsers do not allow silent installation of extensions outside their stores, so the extension is loaded once by hand until it is published.
-* PC-wide capture covers plain HTTP only, and only for programs that follow the Windows proxy settings.
-* Not tested: the missing-WebView2 fallback dialog, a real VPN / dial-up connection, physical mouse clicks on the tray menu, branded Chrome (it refuses command-line extension loading; Edge covers the same extension).
-* The auto-updater is tested against a mock release server.
+* **DRM is never removed**: Netflix, Disney+, FairPlay, Widevine and PlayReady streams, and `rtmpe` (Adobe's protected RTMP), are refused.
+* **Videos** depend on the sites: some refuse automated connections. Live streams on video sites go through yt-dlp, which records some and not others.
+* **The interface is in English only.**
+* **Extensions** must be loaded once by hand until they are in the browser stores, because browsers install extensions silently only from their stores.
+* **Safari** doesn't let extensions take over downloads. There, the extension works from the right-click menu and the toolbar button, and its app is not signed by Apple.
+* **Adapter binding**: on Linux, routing can still choose another adapter for the bound address, so the guarantee is weaker than on Windows.
+* **PC-wide capture** covers plain HTTP only, and only programs that follow the Windows proxy settings.
 
----
+<br>
 
-## 📚 Documentation
-
-| | |
-|---|---|
-| [docs/BUILD.md](docs/BUILD.md) | Building the native app, installer, signing, releasing |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How host, engine, server, UI and packaging fit together |
-| [docs/SIGNING.md](docs/SIGNING.md) | Getting a trusted code signature |
-| [docs/STORE-LISTING.md](docs/STORE-LISTING.md) | Publishing the extension in the Chrome, Edge and Firefox stores |
-| [docs/PRIVACY.md](docs/PRIVACY.md) | Privacy policy (app and extension) |
-| [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | Release notes, how to contribute, reporting vulnerabilities |
-
----
+## ⭐ Star history
 
 <div align="center">
 
-**Created and maintained by [@kaushalsah606](https://github.com/kaushalsah606)** · Released under the [MIT licence](LICENSE)
+<a href="https://www.star-history.com/#kaushalsah606/Advance-Download-Manager-ADM-&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=kaushalsah606/Advance-Download-Manager-ADM-&type=Date&theme=dark">
+    <img alt="Star history of Advance Download Manager" src="https://api.star-history.com/svg?repos=kaushalsah606/Advance-Download-Manager-ADM-&type=Date" width="100%">
+  </picture>
+</a>
 
-If ADM saves you time, a ⭐ on the repository helps others find it.
+</div>
+
+<br>
+
+<div align="center">
+
+**Created and maintained by [@kaushalsah606](https://github.com/kaushalsah606)** · [MIT licence](LICENSE)
+
+If it saves you time, a ⭐ on the repository helps others find it.
 
 </div>

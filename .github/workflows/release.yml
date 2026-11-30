@@ -32,3 +32,57 @@ jobs:
           files: |
             release/*
           generate_release_notes: true
+
+  # Linux and macOS: the engine with its interface in the browser (no Windows window there)
+  unix:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+      - run: node scripts/build-unix.js
+      - run: node scripts/package-unix.js
+      - run: build/unix/advance-download-manager --version
+      - uses: actions/upload-artifact@v4
+        with: { name: "unix-${{ matrix.os }}", path: release/* }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+
+  # Safari: the extension wrapped in a Safari app (Apple's converter, Xcode)
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/build-extensions.js
+      - run: sh scripts/build-safari.sh
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.zip
+
+  # the Homebrew formula (both macOS builds) and the checksums of every Linux / macOS file
+  unix-sums:
+    needs: unix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl, merge-multiple: true }
+      - run: |
+          mkdir -p release
+          node scripts/homebrew-formula.js dl/advance-download-manager-*-macos-arm64.tar.gz dl/advance-download-manager-*-macos-x64.tar.gz
+          (cd dl && sha256sum * > ../release/SHA256SUMS-linux-macos.txt)
+          cat release/SHA256SUMS-linux-macos.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*

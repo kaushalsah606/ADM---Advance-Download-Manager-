@@ -18,12 +18,14 @@ host/Program.cs                   native Windows host: window (WebView2), tray i
 host/app.manifest                 per-monitor DPI awareness, asInvoker
 bin/advance-download-manager.js   engine launcher + CLI switches (/d /p /f /q /n /a /s), hand-off to a running instance
 src/manager.js                    Manager (EventEmitter): settings, categories, queues/scheduler, grabber, dial-up, completion actions, persistence
-src/download.js                   download engine: probe, segmentation, workers, resume, HTTP/FTP/HLS/DASH/RTMP back-ends
+src/download.js                   download engine: probe, segmentation, workers, resume, HTTP/FTP/SFTP/HLS/DASH/RTMP/BitTorrent back-ends
 src/policy.js                     engine constants (connection counts and ceilings for normal and Turbo mode, ramp-up timings, retry delay, overlap size)
 src/tuner.js                      auto-tune: picks the number of connections from the measured speed (see "Speed model")
 src/util.js, httpauth.js, ntlm.js HTTP client with redirects, cookies, Basic/Digest/NTLMv2
 src/proxy.js, pac.js              proxy selection (system / PAC in a vm sandbox / manual / SOCKS 4-5)
-src/hls.js dash.js rtmp.js        streaming protocols; ftp.js, multipart.js, zip.js, batch.js, grabber.js, exportio.js
+src/nativehost.js nativemessaging.js   browser native-messaging host (stdio relay of port + token) and its HKCU registration
+src/hls.js dash.js rtmp.js        streaming protocols; sftp.js (SSH-2 + SFTP v3 on node:crypto), torrent.js (bencode, trackers, peer wire, magnet metadata, seeding) + dht.js (Mainline DHT client),
+                                  metalink.js (mirrors + checksums), foreground.js (focus watcher for the "other programs" speed cap); ftp.js, multipart.js, zip.js, batch.js, grabber.js, exportio.js
 src/captureproxy.js               optional local proxy that captures plain-HTTP downloads
 src/server.js                     REST + Server-Sent-Events API on 127.0.0.1 (token, Host check, CORS only for extension origins)
 src/updater.js, version.js        GitHub-release update check; checksum-verified installer download

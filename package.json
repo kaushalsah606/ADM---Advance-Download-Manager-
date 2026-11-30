@@ -1,7 +1,7 @@
 {
   "name": "advance-download-manager",
-  "version": "1.1.0",
-  "description": "Advance Download Manager - open-source download manager: segmented/resumable HTTP(S), FTP, HLS, DASH, RTMP, queues, scheduler, site grabber, browser extensions, Windows desktop app",
+  "version": "1.2.0",
+  "description": "Advance Download Manager - open-source download manager: segmented/resumable HTTP(S), FTP, SFTP, BitTorrent/magnet, Metalink, HLS, DASH, RTMP, queues, scheduler, site grabber, browser extensions, Windows desktop app",
   "bin": {
     "advance-download-manager": "bin/advance-download-manager.js"
   },
@@ -14,6 +14,7 @@
     "build:exe": "node scripts/build-exe.js",
     "build:exe:unsigned": "node scripts/build-exe.js --no-sign",
     "release": "node scripts/release.js",
+    "build:unix": "node scripts/build-unix.js && node scripts/package-unix.js",
     "test:e2e": "node test-browser/edge-extension.e2e.js \"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe\" && node test-browser/firefox-extension.e2e.js && node test-browser/native-window.e2e.js && node test-browser/system-capture.e2e.js && node test-browser/os-commands.e2e.js",
     "build:host": "node scripts/build-host.js"
   },
@@ -24,17 +25,27 @@
   "devDependencies": {
     "jsdom": "^24.1.3",
     "postject": "^1.0.0-alpha.6",
-    "rcedit": "^5.0.2"
+    "rcedit": "^5.0.2",
+    "ssh2": "^1.17.0"
   },
   "author": "@kaushalsah606",
   "keywords": [
     "download-manager",
     "downloader",
+    "idm-alternative",
+    "video-downloader",
+    "youtube-downloader",
+    "yt-dlp",
+    "torrent-client",
+    "bittorrent",
+    "browser-extension",
+    "windows",
     "segmented-download",
     "resume",
     "hls",
     "dash",
-    "windows"
+    "linux",
+    "macos"
   ],
   "files": [
     "bin",
@@ -48,11 +59,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kaushalsah606/ADM---Advance-Download-Manager-.git"
+    "url": "git+https://github.com/kaushalsah606/Advance-Download-Manager-ADM-.git"
   },
-  "homepage": "https://github.com/kaushalsah606/ADM---Advance-Download-Manager-#readme",
+  "homepage": "https://github.com/kaushalsah606/Advance-Download-Manager-ADM-#readme",
   "bugs": {
-    "url": "https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/issues"
+    "url": "https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/issues"
   },
   "private": true
 }

@@ -10,17 +10,21 @@ The extension connects only to **your own computer** (`http://127.0.0.1`, the AD
 
 | Permission | Why it is needed |
 |---|---|
-| `downloads` | to notice a download the browser is about to save and hand it to ADM (and cancel the browser's own copy) |
-| `webRequest` (read-only, `<all_urls>`) | to recognise video/audio/HLS streams and large files on the page you are viewing, so ADM can offer to download them |
+| `downloads` | to notice a download the browser is about to save and hand it to ADM (and cancel or remove the browser's own copy); and, when the app is not running, to download a link you chose in the browser instead |
+| `webRequest` (read-only, `<all_urls>`) | to recognise video/audio/HLS streams and large files on the page you are viewing, so ADM can offer to download them; and to keep the fields of a form you submit (a page's own POST request) for up to two minutes, in memory only, so that if that form starts a download, ADM can send the same form again. Forms that do not lead to a download are forgotten, and forms with files in them are never kept |
 | `cookies` | to send the cookies of a site to ADM together with a download you chose, so protected downloads (logins) work; cookies go only to the local app |
 | `tabs`, `scripting` | to find the links on the current page for *Download all links*, and to show detected media in the extension popup |
 | content script on all pages | to show the "Download this video" button over video elements and to read the address of the video's post; it reads no page content beyond that and sends nothing anywhere except (when you click the button) the page address and title to the app on your own computer |
-| `contextMenus` | the right-click entries *Download with Advance Download Manager* |
-| `storage` | to remember the extension's settings (port, file types, on/off, the websites on which the video button is hidden) and the connection to the app |
+| second content script on all pages | to notice clicks on `magnet:` links (sent to the app when you click one) and Alt+clicks on links (so the browser keeps that download); it reads nothing else |
+| `contextMenus` | the right-click entries *Download with Advance Download Manager*, *all links*, *all links in the selection*, *all images*, *video from this page* |
+| `nativeMessaging` | to let the app's own helper (registered by the app on your computer) hand the extension its connection details, so no pairing prompt is needed |
+| `proxy` (optional, asked for only when you switch on *Use the browser's proxy for downloads*) | to read which proxy the browser or a VPN extension uses, and pass it to the app with each download; it never changes the browser's proxy |
+| keyboard shortcuts | *Alt+Shift+V*, *Alt+Shift+L* and *Alt+Shift+D* (changeable in the browser) |
+| `storage` | to remember the extension's settings (port, file types, on/off, magnet links, giving downloads back, the browser's proxy, the websites on which the video button is hidden) and the connection to the app. The list of websites never taken over is kept by the app, not the extension |
 | `alarms` | to retry connecting to the app once a minute until you have allowed it |
 | host access `<all_urls>` | downloads and media can come from any site |
 
-The extension does not read page content except the list of links when you ask for *Download all links*, does not log or store your browsing history, and sends nothing over the Internet. The data it passes to the app (URL of the file, page address used as referer, cookies for that site) stays on your computer.
+The extension does not read page content except the list of links when you ask for *Download all links*, does not log or store your browsing history, and sends nothing over the Internet. The data it passes to the app (URL of the file, page address used as referer, cookies for that site, the form of a form download, the browser's proxy when you switched that on) stays on your computer. *Test browser integration* sends the app only which checks passed, the browser's name and the extension's version.
 
 ## What the app stores
 
@@ -42,4 +46,4 @@ Nothing is shared or sold, because nothing is collected. The software is not dir
 
 ## Contact
 
-Questions or concerns: open an issue at <https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/issues> or see [SECURITY.md](../SECURITY.md) for security reports.
+Questions or concerns: open an issue at <https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/issues> or see [SECURITY.md](../SECURITY.md) for security reports.

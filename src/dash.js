@@ -106,7 +106,7 @@ function segmentsFor(rep, adapt, period, base, periodSeconds) {
 function parseMpd(xml, manifestUrl) {
   const root = parseXml(xml);
   if (root.name !== 'MPD') throw fatal('Not a DASH manifest (no MPD element)');
-  if (root.attrs.type === 'dynamic') throw fatal('Live DASH streams are not supported');
+  if (root.attrs.type === 'dynamic') throw Object.assign(fatal('A live DASH stream'), { live: true, liveDash: true, url: manifestUrl }); // recorded by liveInfo() until stopped
   const total = isoDuration(root.attrs.mediaPresentationDuration);
   const baseOf = (el, base) => { const b = kid(el, 'BaseURL'); return b && b.text.trim() ? resolve(b.text.trim(), base) : base; };
   const mpdBase = baseOf(root, manifestUrl);
@@ -149,4 +149,81 @@ function parseMpd(xml, manifestUrl) {
   return out;
 }
 
-module.exports = { isDashUrl, parseMpd, parseXml, expand, isoDuration };
+/**
+ * A live (dynamic) manifest, for recording: the clock (availabilityStartTime, period start, presentation delay, how
+ * often to read it again) and, for the best video and audio, how to name each segment (a template by number, or a
+ * timeline by time). Segments are computed from the clock, so recording starts at the live edge.
+ */
+function liveInfo(xml, manifestUrl) {
+  const root = parseXml(xml);
+  if (root.name !== 'MPD') throw fatal('Not a DASH manifest (no MPD element)');
+  const baseOf = (el, base) => { const b = kid(el, 'BaseURL'); return b && b.text.trim() ? resolve(b.text.trim(), base) : base; };
+  const mpdBase = baseOf(root, manifestUrl);
+  const periods = kids(root, 'Period');
+  if (!periods.length) throw fatal('The manifest has no Period');
+  const period = periods[periods.length - 1]; // the current one
+  const pBase = baseOf(period, mpdBase);
+  const info = {
+    dynamic: root.attrs.type === 'dynamic',
+    ast: root.attrs.availabilityStartTime ? Date.parse(root.attrs.availabilityStartTime) : 0,
+    periodId: period.attrs.id || '',
+    periodStart: isoDuration(period.attrs.start) || 0,
+    delay: isoDuration(root.attrs.suggestedPresentationDelay) || 0,
+    update: isoDuration(root.attrs.minimumUpdatePeriod),
+    tracks: [],
+  };
+  for (const adapt of kids(period, 'AdaptationSet')) {
+    if (kids(adapt, 'ContentProtection').length || kids(adapt, 'Representation').some(r => kids(r, 'ContentProtection').length)) throw fatal('This DASH stream is DRM-protected and cannot be downloaded');
+    const reps = kids(adapt, 'Representation');
+    if (!reps.length) continue;
+    const mimeOf = r => r.attrs.mimeType || adapt.attrs.mimeType || '';
+    const kind = (adapt.attrs.contentType || mimeOf(reps[0]).split('/')[0] || '').toLowerCase();
+    if ((kind !== 'video' && kind !== 'audio') || info.tracks.some(t => t.kind === kind)) continue;
+    const rep = reps.slice().sort((a, b) => (+b.attrs.bandwidth || 0) - (+a.attrs.bandwidth || 0))[0];
+    const tplEl = kid(rep, 'SegmentTemplate') || kid(adapt, 'SegmentTemplate') || kid(period, 'SegmentTemplate');
+    if (!tplEl) throw fatal('This live DASH stream does not use segment templates');
+    const t = { ...(kid(period, 'SegmentTemplate') || {}).attrs, ...(kid(adapt, 'SegmentTemplate') || {}).attrs, ...(kid(rep, 'SegmentTemplate') || {}).attrs };
+    if (!t.media) throw fatal('DASH SegmentTemplate without a media attribute');
+    const tl = kid(tplEl, 'SegmentTimeline');
+    const timescale = +(t.timescale || 1);
+    const timeline = [];
+    if (tl) {
+      let time = 0;
+      for (const s of kids(tl, 'S')) {
+        if (s.attrs.t !== undefined) time = +s.attrs.t;
+        const d = +s.attrs.d, r = Math.max(0, +(s.attrs.r || 0)); // r = -1 (repeat to the next S / the end) is taken as once: the timeline is read again anyway
+        for (let i = 0; i <= r; i++) { timeline.push({ t: time, d }); time += d; }
+      }
+    }
+    const mime = mimeOf(rep);
+    info.tracks.push({
+      kind, base: baseOf(rep, baseOf(adapt, pBase)), vars: { RepresentationID: rep.attrs.id || '', Bandwidth: rep.attrs.bandwidth || '' },
+      media: t.media, init: t.initialization || null, timescale, duration: +t.duration || 0, startNumber: +(t.startNumber || 1),
+      pto: +(t.presentationTimeOffset || 0), ato: +(t.availabilityTimeOffset || 0), timeline: tl ? timeline : null,
+      ext: kind === 'audio' ? (/mp4|m4a/.test(mime) ? '.m4a' : '.mka') : (/mp4/.test(mime) ? '.mp4' : '.mkv'),
+    });
+  }
+  if (!info.tracks.length) throw fatal('No audio or video representation found in the manifest');
+  info.tracks.sort((a, b) => (a.kind === 'video' ? -1 : 1) - (b.kind === 'video' ? -1 : 1));
+  return info;
+}
+/** The address of a live segment (number and time as the template wants them), or of the init segment. */
+const liveUrl = (tr, vars) => resolve(expand(tr.media, { ...tr.vars, ...vars }), tr.base);
+const liveInitUrl = tr => (tr.init ? resolve(expand(tr.init, tr.vars), tr.base) : null);
+/**
+ * Number-template tracks: the newest segment number that is complete at time `now` (ms), from the manifest's clock.
+ * A segment n covers [periodStart + (n - startNumber) * dur, + dur) after availabilityStartTime and can be fetched once
+ * it has ended (minus availabilityTimeOffset).
+ */
+function liveEdgeNumber(info, tr, now) {
+  const dur = tr.duration / tr.timescale;
+  const since = (now - info.ast) / 1000 - info.periodStart + tr.ato;
+  return tr.startNumber + Math.floor(since / dur) - 1;
+}
+/** When segment n can be fetched (ms). */
+function liveReadyAt(info, tr, n) {
+  const dur = tr.duration / tr.timescale;
+  return info.ast + (info.periodStart + (n - tr.startNumber + 1) * dur - tr.ato) * 1000;
+}
+
+module.exports = { isDashUrl, parseMpd, parseXml, expand, isoDuration, liveInfo, liveUrl, liveInitUrl, liveEdgeNumber, liveReadyAt };

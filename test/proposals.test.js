@@ -44,7 +44,7 @@ test.before(async () => {
   m.setCategories(m.categories.map(c => ({ ...c, dir: path.join(tmp, 'dl', c.id) })));
   srv = createServer(m, { port: 0 }); port = await srv.listen();
 });
-test.after(async () => { await m.shutdown(); srv.server.close(); origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(async () => { await m.shutdown(); srv.server.close(); origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 const wait = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout'); await new Promise(r => setTimeout(r, 50)); } };
 const find = url => m.snapshot().proposals.find(p => p.url === url);

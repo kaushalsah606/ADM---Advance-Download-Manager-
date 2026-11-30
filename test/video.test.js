@@ -22,9 +22,10 @@ const mkManager = (name, extra = {}) => {
   m.setCategories(m.categories.map(c => ({ ...c, dir: path.join(tmp, name, 'dl', c.id) })));
   return m;
 };
-const wait = async (fn, ms = 20000) => { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout'); await new Promise(r => setTimeout(r, 30)); } };
+// generous limit: under a full test run the stand-in tools start slowly
+const wait = async (fn, ms = 60000) => { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout'); await new Promise(r => setTimeout(r, 30)); } };
 const request = m => id => m.snapshot().videoRequests.find(r => r.id === id);
-test.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ } });
+test.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* ignore */ } });
 
 // ---------------------------------------------------------------- pure functions
 const F = (id, h, o = {}) => ({ format_id: id, ext: 'mp4', height: h, fps: 30, vcodec: 'avc1', acodec: 'none', tbr: h * 3, filesize: h * 1000, ...o });
@@ -32,17 +33,19 @@ const AUD = { format_id: '140', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr:
 
 test('quality choices: best first, one per resolution, sizes add video and audio, audio-only choices', () => {
   const { choices, moreWithFfmpeg } = video.buildChoices({ formats: [F('137', 1080), F('136', 720), F('18', 360, { acodec: 'mp4a', tbr: 500 }), AUD], duration: 20 }, true);
-  assert.deepStrictEqual(choices.map(c => c.id), ['best-video', 'h1080', 'h720', 'h360', 'audio-m4a', 'audio-mp3']);
+  assert.deepStrictEqual(choices.map(c => c.id), ['best-video', 'h1080', 'h720', 'h360', 'audio-m4a', 'audio-mp3', 'audio-opus', 'audio-flac']);
   assert.strictEqual(choices[0].label, 'Best quality (1080p)');
   const h1080 = choices.find(c => c.id === 'h1080');
   assert.strictEqual(h1080.needsFfmpeg, true);
   assert.strictEqual(h1080.size, 1080 * 1000 + 100000, 'video + audio');
-  assert.strictEqual(h1080.selector, 'bv*[height<=1080]+ba/b[height<=1080]');
+  assert.strictEqual(h1080.selector, 'bv*[height<=1080]+ba/b[height<=1080]/wv*+ba/w', 'falls back to the nearest quality there is');
   const h360 = choices.find(c => c.id === 'h360');
   assert.strictEqual(h360.needsFfmpeg, false);
-  assert.strictEqual(h360.selector, 'b[height<=360]');
+  assert.strictEqual(h360.selector, 'b[height<=360]/w');
   assert.strictEqual(moreWithFfmpeg, false);
   assert.strictEqual(choices.find(c => c.id === 'audio-mp3').audio, 'mp3');
+  assert.ok(choices.find(c => c.id === 'audio-mp3').bitrates, 'the MP3 bitrate is chosen in the dialog');
+  assert.deepStrictEqual(['audio-opus', 'audio-flac'].map(id => choices.find(c => c.id === id).audio), ['opus', 'flac']);
 });
 
 test('without FFmpeg only choices that already contain sound are offered, and the user is told more are possible', () => {
@@ -188,7 +191,7 @@ test('Download: the chosen quality is downloaded and merged into the list entry,
   assert.strictEqual(fs.statSync(path.join(v.saveDir, v.fileName)).size, 700000);
   assert.ok(!fs.existsSync(cookieFile), 'the cookies are deleted when the download is finished');
   const args = fs.readFileSync(process.env.ADM_FAKE_LOG, 'utf8').trim().split('\n').map(l => JSON.parse(l)).reverse().find(a => a.includes('-f') && a.includes('--print'));
-  assert.strictEqual(args[args.indexOf('-f') + 1], 'bv*[height<=1080]+ba/b[height<=1080]');
+  assert.strictEqual(args[args.indexOf('-f') + 1], 'bv*[height<=1080]+ba/b[height<=1080]/wv*+ba/w');
   assert.strictEqual(args[args.indexOf('--concurrent-fragments') + 1], '4');
   // the same video again gets its own free name
   const { id: id2 } = m.videoOpen({ url: 'https://site.example/watch?v=2' });
@@ -287,11 +290,8 @@ test('problems are explained: unsupported page, sign-in needed, live stream, fai
   await m.shutdown();
 });
 
-test('playlist pages give the first video; a failing download is reported with its reason and not retried forever', async () => {
+test('a failing download is reported with its reason and not retried forever', async () => {
   const m = mkManager('fail');
-  const { id } = m.videoOpen({ url: 'https://site.example/playlist/1' });
-  const r = await wait(() => request(m)(id)?.status === 'ready' && request(m)(id));
-  assert.strictEqual(r.info.title, 'My: Test/Video *1*');
   // a download whose yt-dlp run fails: use a page that reads fine but is configured to fail on download
   const m2 = mkManager('fail2');
   const rec = m2.add({ url: 'https://site.example/fail/download', kind: 'video', fileName: 'x.mp4', saveDir: path.join(tmp, 'fail2', 'dl'), startNow: true, queue: null,
@@ -392,4 +392,125 @@ test('when a site rejects the first way of asking, other ways follow (login rota
   assert.equal(a[a.indexOf('--impersonate') + 1], 'chrome');
   assert.ok(!a.includes('--cookies') && !a.includes('--user-agent'));
   assert.equal(video.classify('ERROR: [youtube] x: The page needs to be reloaded.').code, 'login');
+});
+
+// ---------------------------------------------------------------- playlists, subtitles, audio formats, page title
+test('command line: MP3 at a chosen bitrate, Opus, FLAC; subtitles as .srt or embedded, and only a plain language code', () => {
+  const base = { url: 'https://site.example/v', selector: 'ba/b', dir: 'C:\\dl', base: 'x', ffmpegCmd: ['C:\\ff\\ffmpeg.exe'] };
+  const a = o => video.downloadArgs({ ...base, ...o });
+  const after = (args, k) => args[args.indexOf(k) + 1];
+  assert.strictEqual(after(a({ audio: 'mp3' }), '--audio-quality'), '0', 'best VBR by default');
+  assert.strictEqual(after(a({ audio: 'mp3', audioQuality: '192' }), '--audio-quality'), '192K');
+  assert.strictEqual(after(a({ audio: 'mp3', audioQuality: '999; rm' }), '--audio-quality'), '0', 'an unknown value is not passed on');
+  assert.strictEqual(after(a({ audio: 'opus' }), '--audio-format'), 'opus');
+  assert.strictEqual(after(a({ audio: 'flac' }), '--audio-format'), 'flac');
+  const v = a({ selector: 'bv*+ba/b', subs: { lang: 'en', auto: false, embed: false } });
+  assert.ok(v.includes('--write-subs') && after(v, '--sub-langs') === 'en' && after(v, '--convert-subs') === 'srt' && !v.includes('--embed-subs'));
+  const e = a({ selector: 'bv*+ba/b', subs: { lang: 'en-orig', auto: true, embed: true } });
+  assert.ok(e.includes('--write-auto-subs') && e.includes('--embed-subs'));
+  assert.ok(!a({ selector: 'b', subs: { lang: 'en', embed: true }, ffmpegCmd: null }).includes('--embed-subs'), 'embedding needs FFmpeg');
+  assert.ok(!a({ selector: 'b', subs: { lang: '--exec=calc' } }).includes('--sub-langs'), 'never an option disguised as a language');
+  assert.ok(!a({ audio: 'mp3', subs: { lang: 'en' } }).includes('--sub-langs'), 'no subtitles for audio');
+  assert.strictEqual(a({ audio: 'mp3' }).slice(-2)[0], '--', 'the address stays last');
+});
+
+test("subtitle list: the uploader's own first, then automatic captions (original language first); odd names are left out", () => {
+  const s = video.subtitleList({ language: 'en', subtitles: { fr: [{ name: 'French' }], live_chat: [{}] }, automatic_captions: { de: [{ name: 'German' }], en: [{ name: 'English' }], 'en-orig': [{ name: 'English (Original)' }], 'a b': [{}] } });
+  assert.deepStrictEqual(s.map(x => (x.auto ? 'auto:' : '') + x.lang), ['fr', 'auto:en-orig', 'auto:en', 'auto:de']);
+  assert.strictEqual(s[0].name, 'French');
+});
+
+test('playlists: channel addresses list their videos; entries are videos only; the quality falls back to the next lower one', () => {
+  assert.strictEqual(video.listUrl('https://www.youtube.com/@SomeChannel'), 'https://www.youtube.com/@SomeChannel/videos');
+  assert.strictEqual(video.listUrl('https://www.youtube.com/@SomeChannel/shorts'), 'https://www.youtube.com/@SomeChannel/shorts');
+  assert.strictEqual(video.listUrl('https://www.youtube.com/watch?v=abcdefghijk'), 'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.strictEqual(video.entryOf({ _type: 'url', ie_key: 'Youtube', id: 'abcdefghijk', title: 'A' }).url, 'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.strictEqual(video.entryOf({ _type: 'url', ie_key: 'YoutubeTab', url: 'https://www.youtube.com/@x/videos' }), null, 'a channel tab is not a video');
+  assert.strictEqual(video.entryOf({ _type: 'url', url: 'javascript:alert(1)', title: 'x' }), null);
+  assert.ok(video.entryOf({ _type: 'url', url: 'https://site.example/v1', title: '[Private video]' }).unavailable);
+  const c = video.listChoices(true);
+  assert.strictEqual(c.find(x => x.id === 'h720').selector, 'bv*[height<=720]+ba/b[height<=720]/wv*+ba/w');
+  assert.ok(c.some(x => x.audio === 'flac') && !video.listChoices(false).some(x => x.needsFfmpeg), 'without FFmpeg nothing that needs it');
+});
+
+test('a playlist: its videos are listed, picked ones are added numbered into a folder named after the list, through the main queue', async () => {
+  const m = mkManager('plist');
+  const { id } = m.videoOpen({ url: 'https://site.example/playlist?list=PL1' });
+  const r = await wait(() => request(m)(id)?.status === 'ready' && request(m)(id));
+  const p = r.info.playlist;
+  assert.strictEqual(p.title, 'My List: Best/Of');
+  assert.deepStrictEqual(p.entries.map(e => e.title), ['Clip 1: part/1', '[Private video]', 'Clip 3: part/3']);
+  assert.ok(p.entries[1].unavailable && !p.next, 'a private video is marked; nothing more to load');
+  assert.ok(r.dirs.list.endsWith('My List Best Of'), 'the folder is named after the list: ' + r.dirs.list);
+  assert.ok(r.info.choices.some(c => c.id === 'h1080') && r.info.subs.length === 0);
+  assert.throws(() => m.videoAccept(id, { choiceId: 'h720', entries: ['nope'] }), /Tick at least one/);
+  const res = m.videoAccept(id, { choiceId: 'audio-mp3', audioQuality: '320', entries: [p.entries[0].id, p.entries[2].id], action: 'later' });
+  assert.strictEqual(res.count, 2);
+  const added = [...m.downloads.values()].map(d => d.rec).filter(x => x.kind === 'video');
+  assert.deepStrictEqual(added.map(x => x.fileName).sort(), ['01 - Clip 1 part 1.mp3', '03 - Clip 3 part 3.mp3'], 'numbered in the list order, names made safe');
+  assert.ok(added.every(x => x.queue === 'main' && x.status === 'queued' && x.video.audioQuality === '320' && path.basename(x.saveDir) === 'My List Best Of'), JSON.stringify(added.map(x => [x.queue, x.status, x.saveDir])));
+  assert.ok(!request(m)(id), 'the request is done');
+  await m.shutdown();
+});
+
+test('a channel is listed 100 videos at a time; "Load more" adds the next ones', async () => {
+  const m = mkManager('pmore');
+  const { id } = m.videoOpen({ url: 'https://site.example/bigplaylist' });
+  let r = await wait(() => request(m)(id)?.status === 'ready' && request(m)(id));
+  assert.strictEqual(r.info.playlist.entries.length, 100);
+  assert.strictEqual(r.info.playlist.next, 101);
+  assert.strictEqual(r.info.playlist.count, 230);
+  await m.videoMore(id);
+  await m.videoMore(id);
+  r = request(m)(id);
+  assert.strictEqual(r.info.playlist.entries.length, 230);
+  assert.strictEqual(r.info.playlist.next, 0, 'nothing left');
+  assert.strictEqual(new Set(r.info.playlist.entries.map(e => e.id)).size, 230, 'no video twice');
+  m.videoReject(id);
+  await m.shutdown();
+});
+
+test('subtitles: the languages are offered; a chosen one is saved next to the video as .srt; Opus and FLAC files', async () => {
+  const m = mkManager('subs');
+  const { id } = m.videoOpen({ url: 'https://site.example/watch?v=subs' });
+  const r = await wait(() => request(m)(id)?.status === 'ready' && request(m)(id));
+  assert.deepStrictEqual(r.info.subs.map(s => (s.auto ? 'auto:' : '') + s.lang), ['en', 'auto:en-orig', 'auto:de'], 'live chat and odd codes are not offered');
+  const out = m.videoAccept(id, { choiceId: 'h360', subs: { lang: 'en', auto: false, embed: false } }).download;
+  const v = await wait(() => { const x = m.view(m.get(out.id)); return x.status === 'complete' && x; });
+  assert.ok(fs.existsSync(path.join(v.saveDir, 'My Test Video 1.en.srt')), 'subtitles next to the video');
+  assert.strictEqual(v.fileName, 'My Test Video 1.mp4', 'the video is still the list entry, not the subtitle file');
+  // embedded: no subtitle file is left next to the video
+  const { id: idE } = m.videoOpen({ url: 'https://site.example/watch?v=embed' });
+  await wait(() => request(m)(idE)?.status === 'ready');
+  const dE = m.videoAccept(idE, { choiceId: 'h360', fileName: 'embedded one', subs: { lang: 'en-orig', auto: true, embed: true } }).download;
+  const vE = await wait(() => { const x = m.view(m.get(dE.id)); return x.status === 'complete' && x; });
+  assert.ok(!fs.readdirSync(vE.saveDir).some(f => /^embedded one\.en-orig\./.test(f)), 'the embedded subtitles leave no file behind');
+  assert.ok(fs.existsSync(path.join(vE.saveDir, 'embedded one.mp4')));
+  // a language the video does not offer is ignored
+  const { id: id2 } = m.videoOpen({ url: 'https://site.example/watch?v=subs2' });
+  await wait(() => request(m)(id2)?.status === 'ready');
+  const d2 = m.videoAccept(id2, { choiceId: 'audio-opus', subs: { lang: 'xx' }, action: 'later' }).download;
+  assert.strictEqual(d2.fileName, 'My Test Video 1.opus');
+  assert.strictEqual(m.get(d2.id).rec.video.subs, null);
+  const { id: id3 } = m.videoOpen({ url: 'https://site.example/watch?v=flac' });
+  await wait(() => request(m)(id3)?.status === 'ready');
+  const d3 = m.videoAccept(id3, { choiceId: 'audio-flac' }).download;
+  const v3 = await wait(() => { const x = m.view(m.get(d3.id)); return x.status === 'complete' && x; });
+  assert.strictEqual(path.extname(v3.fileName), '.flac');
+  await m.shutdown();
+});
+
+test('"Start file names with the page title": off by default; on, the page title comes first (never twice)', async () => {
+  const m = mkManager('ptitle');
+  const { id } = m.videoOpen({ url: 'https://site.example/watch?v=pt', title: 'Cooking Show: Episode 4' });
+  let r = await wait(() => request(m)(id)?.status === 'ready' && request(m)(id));
+  assert.strictEqual(r.info.fileName, 'My Test Video 1');
+  m.setSettings({ video: { ...m.settings.video, prefixPageTitle: true } });
+  r = request(m)(id);
+  assert.strictEqual(r.info.fileName, 'Cooking Show Episode 4 - My Test Video 1');
+  const { id: id2 } = m.videoOpen({ url: 'https://site.example/watch?v=pt2', title: 'My: Test/Video *1* - YouTube' });
+  r = await wait(() => request(m)(id2)?.status === 'ready' && request(m)(id2));
+  assert.strictEqual(r.info.fileName, 'My Test Video 1', 'a page title that is the video title is not added again');
+  assert.strictEqual(m.videoAccept(id, { choiceId: 'h360', action: 'later' }).download.fileName, 'Cooking Show Episode 4 - My Test Video 1.mp4');
+  await m.shutdown();
 });

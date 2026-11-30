@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const { Download } = require('./download');
 const video = require('./video');
 
-const OUTPUT = /.(mp4|mkv|webm|m4a|mp3|opus|ogg|mov|flv|aac|wav)$/i;
+const OUTPUT = /.(mp4|mkv|webm|m4a|mp3|opus|flac|ogg|mov|flv|aac|wav)$/i;
 /** yt-dlp prints the final path, but on Windows it mangles non-ASCII characters (emoji, curly quotes). Use it as a hint and fall back to looking for the file by folder and name. */
 async function findOutput(dir, base, hint) {
   if (hint) { try { await fsp.access(hint); return hint; } catch { /* mangled or moved */ } }
@@ -52,7 +52,7 @@ class VideoDownload extends Download {
       await fsp.mkdir(rec.saveDir, { recursive: true });
       const limit = !s.turbo && s.limiterOn && s.speedLimit > 0 ? s.speedLimit : 0;
       const args = video.downloadArgs({
-        url: v.pageUrl, selector: v.selector, audio: v.audio, dir: rec.saveDir, base: v.base, concurrent: s.turbo ? 16 : ((s.video && s.video.concurrentFragments) || 8), cookiesBrowser: s.video && s.video.cookiesBrowser, variant: v.variant, withCookies: v.withCookies !== false,
+        url: v.pageUrl, selector: v.selector, audio: v.audio, audioQuality: v.audioQuality, subs: v.subs, dir: rec.saveDir, base: v.base, concurrent: s.turbo ? 16 : ((s.video && s.video.concurrentFragments) || 8), cookiesBrowser: s.video && s.video.cookiesBrowser, variant: v.variant, withCookies: v.withCookies !== false,
         cookieFile: v.cookieFile && fs.existsSync(v.cookieFile) ? v.cookieFile : undefined, userAgent: v.userAgent, referer: v.referer, ffmpegCmd: ff, limitRate: Math.max(limit, rec.speedLimit || 0),
       });
       const child = spawn(yt[0], [...yt.slice(1), ...args], { windowsHide: true, env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
@@ -88,12 +88,16 @@ class VideoDownload extends Download {
       try { st = found && await fsp.stat(found); } catch { st = null; }
       if (!st) return fail('The video engine finished but the file was not found.');
       file = found;
+      if (v.subs && v.subs.embed && video.validLang(v.subs.lang)) { // embedded: yt-dlp keeps the subtitle file it wrote, which is not wanted next to the video
+        const sub = new RegExp('^' + v.base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.' + v.subs.lang.replace(/-/g, '\\-') + '\\.(vtt|srt|ass|ttml|srv[1-3]|json3)$', 'i');
+        try { for (const f of await fsp.readdir(rec.saveDir)) if (sub.test(f)) await fsp.rm(path.join(rec.saveDir, f), { force: true }).catch(() => {}); } catch { /* folder gone */ }
+      }
       rec.fileName = path.basename(file);
       rec.saveDir = path.dirname(file);
       rec.size = st.size; rec.bytesDone = st.size;
-      rec.status = 'complete'; rec.completed = Date.now(); rec.error = null; rec.warning = '';
-      if (v.cookieFile) await fsp.rm(v.cookieFile, { force: true }).catch(() => {});
+      if (v.cookieFile) await fsp.rm(v.cookieFile, { force: true }).catch(() => {}); // the site's cookies go first: a finished download leaves none behind
       delete v.cookieFile;
+      rec.status = 'complete'; rec.completed = Date.now(); rec.error = null; rec.warning = '';
       if (rec.speedLimit && !rec.rememberLimit) { rec.speedLimit = 0; this.own.configure({ speedLimit: 0 }); }
     } catch (e) {
       if (signal.aborted) { rec.resumable = true; this._markPaused(); } else fail(e.message || String(e));

@@ -1,7 +1,9 @@
 'use strict';
 // RTMP client against a hand-written mock server + byte-level vectors from the Adobe RTMP / AMF0 specifications.
 // NOTE: no real RTMP server (FMS, nginx-rtmp, Wowza) was available, so interoperability with real servers is untested.
-const test = require('node:test');
+const nodeTest = require('node:test');
+// every test has a time limit: a connection that never ends fails the test instead of hanging the whole run
+const test = Object.assign((name, fn) => nodeTest(name, { timeout: 30000 }, fn), { after: nodeTest.after });
 const assert = require('node:assert');
 const net = require('net');
 const fs = require('fs');
@@ -78,7 +80,9 @@ function startServer({ chunk = 4096, mode = 'ok', window = 2500000 } = {}) {
     { t: 8, ts: 20, p: crypto.randomBytes(200) }, { t: 9, ts: 40, p: video(0x27) },
     { t: 8, ts: 40, p: crypto.randomBytes(200) }, { t: 9, ts: 80, p: video(0x27) },
   ];
+  const socks = new Set();
   const server = net.createServer(sock => {
+    socks.add(sock); sock.on('close', () => socks.delete(sock));
     let buf = Buffer.alloc(0), stage = 'c0c1', cs = 128, rx = 0;
     const reader = new rtmp.ChunkReader();
     const send = (csid, type, sid, payload, ts = 0) => sock.write(rtmp.chunkOut(csid, ts, type, sid, payload, cs));
@@ -103,13 +107,20 @@ function startServer({ chunk = 4096, mode = 'ok', window = 2500000 } = {}) {
           return;
         }
         send(5, 20, 1, rtmp.amf('onStatus', 0, null, { level: 'status', code: 'NetStream.Play.Start' }));
-        msgs.forEach((x, i) => {
-          send(x.t === 9 ? 6 : x.t === 8 ? 4 : 5, x.t, 1, x.p, x.ts);
-          if (i === 3) { const ping = Buffer.alloc(6); ping.writeUInt16BE(6, 0); ping.writeUInt32BE(777, 2); send(2, 4, 0, ping); }
-        });
+        // a ping in the middle of the stream; the rest follows a moment later, so the client's answer arrives before the
+        // stream ends and the connection closes (on a slow machine it could otherwise close first)
+        const tag = x => send(x.t === 9 ? 6 : x.t === 8 ? 4 : 5, x.t, 1, x.p, x.ts);
+        msgs.slice(0, 4).forEach(tag);
+        const ping = Buffer.alloc(6); ping.writeUInt16BE(6, 0); ping.writeUInt32BE(777, 2); send(2, 4, 0, ping);
         media.push(...msgs);
-        send(5, 20, 1, rtmp.amf('onStatus', 0, null, { level: 'status', code: 'NetStream.Play.Stop' }));
-        setTimeout(() => sock.end(), 50);
+        const rest = () => {
+          msgs.slice(4).forEach(tag);
+          send(5, 20, 1, rtmp.amf('onStatus', 0, null, { level: 'status', code: 'NetStream.Play.Stop' }));
+          setTimeout(() => sock.end(), 50);
+        };
+        let waited = 0;
+        const wait = () => (rec.pongs > 0 || waited++ > 40 ? rest() : setTimeout(wait, 25)); // up to 1 s
+        wait();
       }
     };
     sock.on('error', () => {});
@@ -125,6 +136,8 @@ function startServer({ chunk = 4096, mode = 'ok', window = 2500000 } = {}) {
       if (stage === 'msg' && buf.length) { const data = buf; buf = Buffer.alloc(0); rx += data.length; for (const m of reader.push(data)) onMsg(m); }
     });
   });
+  const close = server.close.bind(server);
+  server.close = cb => { for (const s of socks) s.destroy(); return close(cb); }; // also the connections still open, not only the listener
   return new Promise(r => server.listen(0, '127.0.0.1', () => r({ server, port: server.address().port, msgs })));
 }
 
@@ -149,7 +162,7 @@ const done = (m, id, ms = 20000) => new Promise((resolve, reject) => {
   const check = () => { const v = m.view(m.get(id)); if (v.status === 'complete' || v.status === 'error') { clearTimeout(t); m.off('update', check); resolve(v); } };
   m.on('update', check); check();
 });
-test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
 for (const chunk of [128, 4096]) {
   test(`play over RTMP with server chunk size ${chunk}: FLV tags, metadata, ping reply, app/tcUrl/stream names`, async () => {

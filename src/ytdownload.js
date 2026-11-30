@@ -97,14 +97,18 @@ async function runNative(dl) {
 
     // join / convert
     const vs = streams.find(x => x.f.vcodec !== 'none'), as = streams.find(x => x.f.vcodec === 'none');
-    const ext = vs ? (vs.f.ext === 'mp4' || (as && as.f.ext === 'm4a') ? 'mp4' : 'mkv') : (v.audio === 'mp3' ? 'mp3' : as.f.ext);
+    const convert = !vs && ['mp3', 'opus', 'flac'].includes(v.audio); // audio only, in another format
+    const ext = vs ? (vs.f.ext === 'mp4' || (as && as.f.ext === 'm4a') ? 'mp4' : 'mkv') : (convert ? v.audio : as.f.ext);
     const out = path.join(rec.saveDir, v.base + '.' + ext);
-    if ((vs && as) || v.audio === 'mp3') {
+    if ((vs && as) || convert) {
       if (!ff) return fail('FFmpeg is needed to join this video and its sound.', true);
       const args = ['-y', '-hide_banner', '-loglevel', 'error', ...streams.flatMap(x => ['-i', x.file])];
-      if (v.audio === 'mp3') args.push('-vn', '-c:a', 'libmp3lame', '-q:a', '0');
+      const q = video.MP3_QUALITIES.includes(String(v.audioQuality)) ? String(v.audioQuality) : '0';
+      if (v.audio === 'mp3') args.push('-vn', '-c:a', 'libmp3lame', ...(q === '0' ? ['-q:a', '0'] : ['-b:a', q + 'k']));
+      else if (v.audio === 'opus') args.push('-vn', ...(/opus/i.test(as.f.acodec || '') ? ['-c:a', 'copy'] : ['-c:a', 'libopus', '-b:a', '160k'])); // an Opus original is kept as it is
+      else if (v.audio === 'flac') args.push('-vn', '-c:a', 'flac');
       else args.push('-c', 'copy', ...(ext === 'mp4' ? ['-movflags', '+faststart'] : []));
-      args.push('-f', ext === 'mkv' ? 'matroska' : ext === 'mp4' ? 'mp4' : 'mp3', out);
+      args.push('-f', ext === 'mkv' ? 'matroska' : ext, out);
       const child = spawn(ff[0], [...ff.slice(1), ...args], { windowsHide: true });
       let err = '';
       child.stderr.on('data', c => { err += c; });

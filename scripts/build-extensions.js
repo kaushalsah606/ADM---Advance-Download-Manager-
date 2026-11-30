@@ -1,14 +1,15 @@
 'use strict';
-// Assembles ready-to-load extension folders:  dist/chrome  (Chrome, Edge, Brave, Opera)  and  dist/firefox
+// Assembles ready-to-load extension folders:  dist/chrome  (Chrome, Edge, Brave, Opera, Vivaldi),  dist/firefox  (Firefox,
+// LibreWolf, Waterfox, Floorp, Zen)  and  dist/safari  (wrapped into a Safari app on macOS by scripts/build-safari.sh)
 //   Chrome:  chrome://extensions -> Developer mode -> Load unpacked -> dist/chrome
 //   Firefox: about:debugging#/runtime/this-firefox -> Load Temporary Add-on -> dist/firefox/manifest.json
 const fs = require('fs');
 const path = require('path');
 
 const src = path.join(__dirname, '..', 'extension');
-const files = ['background.js', 'video-button.js', 'popup.html', 'popup.js', 'options.html', 'options.js', 'ui.css'];
+const files = ['background.js', 'video-button.js', 'links.js', 'popup.html', 'popup.js', 'options.html', 'options.js', 'ui.css'];
 
-for (const [target, manifest] of [['chrome', 'manifest.json'], ['firefox', 'manifest.firefox.json']]) {
+for (const [target, manifest] of [['chrome', 'manifest.json'], ['firefox', 'manifest.firefox.json'], ['safari', 'manifest.safari.json']]) {
   const out = path.join(__dirname, '..', 'dist', target);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });

@@ -40,7 +40,7 @@ const origin = http.createServer((req, res) => {
 });
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 const mk = (name, settings = {}) => {
   const m = new Manager({ dataDir: path.join(tmp, name, 'data') }).load();
@@ -110,9 +110,9 @@ test('Turbo ignores the speed limiter (normal mode obeys it)', async () => {
 });
 
 test('Turbo backs off when the server refuses many connections, and still finishes correctly', async () => {
-  state.rate = 512 * 1024; state.maxAllowed = 6;
+  state.rate = 512 * 1024; state.maxAllowed = 3; // low enough that Turbo's many connections are refused even when a busy machine opens them slowly
   const r = await run('refusing', { turbo: true, turboConnections: 32 });
-  console.log(`      server allows 6 connections:  finished ${r.ok ? 'correctly' : 'WRONG'} in ${r.ms} ms, ${state.refused} refused requests`);
+  console.log(`      server allows 3 connections:  finished ${r.ok ? 'correctly' : 'WRONG'} in ${r.ms} ms, ${state.refused} refused requests`);
   state.maxAllowed = Infinity;
   assert.ok(r.ok, `${r.status} ${r.error || ''}`);
   assert.ok(state.refused > 0, 'the server really refused some connections');

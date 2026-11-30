@@ -4,13 +4,21 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+/** Opens an address in the default browser (the integration test page). */
+function openInBrowser(url) {
+  if (process.env.ADM_NO_BROWSER) return; // tests
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+}
+const integration = require('./integration');
 const { Manager, defaultSettings } = require('./manager');
 const { TEMPLATES } = require('./grabber');
 const { expandBatch } = require('./batch');
-const { exportList, parseImport } = require('./exportio');
+const { exportList, parseImport, planMerge } = require('./exportio');
 const { systemProxy } = require('./proxy');
 const captureProxy = require('./captureproxy');
 const syscapture = require('./syscapture');
+const fileicon = require('./fileicon');
 
 // restore the Windows proxy setting whenever the process ends (every server registers its data folder here)
 const captureFolders = new Set();
@@ -30,6 +38,7 @@ function createServer(manager, { port = 6800, token = manager.token(), fallbackP
   manager.on('complete', v => send('complete', v));
   manager.on('grabber', v => send('grabber', v));
   manager.on('collect', v => send('collect', v));
+  manager.on('cnl-ask', v => send('cnl-ask', v));
   manager.on('shutdown-pending', v => send('shutdown-pending', v));
   setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 20000).unref();
 
@@ -57,11 +66,22 @@ function createServer(manager, { port = 6800, token = manager.token(), fallbackP
       }
 
       if (req.method === 'POST' && url.pathname === '/api/pair') { // extensions only: a web page cannot forge the Origin header
-        if (!/^(chrome|moz|edge)-extension:\/\//.test(origin)) return json(res, 403, { error: 'Only browser extensions can pair' });
+        if (!/^(chrome|moz|edge|safari-web)-extension:\/\//.test(origin)) return json(res, 403, { error: 'Only browser extensions can pair' });
         const b = await body(req);
         const r = manager.pairRequest(origin, b.name, b.browser);
         if (r.approved) return json(res, 200, { approved: true, token, port: server.address().port });
         return json(res, 202, { pending: true, denied: !!r.denied });
+      }
+      const it = req.method === 'GET' && /^\/integration-test\/([0-9a-f]{18})(\/adm-integration-test\.zip)?$/.exec(url.pathname);
+      if (it) { // "Test browser integration": a page that starts a small download; the extension should take it over
+        if (!it[2]) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end('<!doctype html><meta charset="utf-8"><title>Advance Download Manager: browser integration test</title><body style="font:15px system-ui;margin:40px;max-width:640px"><h2>Browser integration test</h2><p>This page starts a small download (<code>adm-integration-test.zip</code>). When the extension works, Advance Download Manager takes it over and shows the result in Options. You can close this tab.</p><p><a id="f" href="/integration-test/' + it[1] + '/adm-integration-test.zip">Start the test download again</a></p><script>setTimeout(function(){document.getElementById("f").click()},400)</script>');
+        }
+        manager.integrationServed(it[1]); // the browser downloaded it itself: the extension did not take it (yet)
+        const empty = Buffer.from('504b0506000000000000000000000000000000000000', 'hex'); // an empty zip
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="adm-integration-test.zip"', 'Content-Length': empty.length, 'Cache-Control': 'no-store' });
+        return res.end(empty);
       }
       if (req.method === 'GET' && url.pathname === '/capture.pac') {
         res.writeHead(200, { 'Content-Type': 'application/x-ns-proxy-autoconfig', 'Cache-Control': 'no-store' });
@@ -74,7 +94,8 @@ function createServer(manager, { port = 6800, token = manager.token(), fallbackP
       }
       if (req.method === 'GET' && url.pathname === '/favicon.png') { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(fs.readFileSync(path.join(PUBLIC, 'favicon.png'))); }
       if (!url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Not found' });
-      if (req.headers['x-token'] !== token && url.searchParams.get('t') !== token) return json(res, 401, { error: 'Bad token' });
+      const key = integration.requestKey(req, url); // the app's own token, or the API key the user chose in Options (for other programs)
+      if (!integration.sameKey(key, token) && !integration.sameKey(key, manager.settings.apiKey)) return json(res, 401, { error: 'Bad token' });
 
       const m = (method, pattern) => {
         if (req.method !== method) return null;
@@ -91,17 +112,53 @@ function createServer(manager, { port = 6800, token = manager.token(), fallbackP
         return;
       }
       if (m('GET', '/api/state')) return json(res, 200, manager.snapshot());
+      if ((p = m('GET', '/api/file-icon/:ext'))) { // Windows' own icon for a file type (list view)
+        const png = await fileicon.iconFor(p[0]);
+        if (!png) return json(res, 404, { error: 'No icon' });
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=86400' });
+        return res.end(png);
+      }
+      if (m('POST', '/api/ping')) return json(res, 200, { ok: true, pong: true });
+      if (m('GET', '/api/queues')) return json(res, 200, integration.queues(manager));
+      if (m('POST', '/api/add')) return json(res, 200, integration.add(manager, await body(req)));
+      if (m('POST', '/api/start-headless-download')) return json(res, 200, integration.headless(manager, await body(req)));
       if (m('GET', '/api/templates')) return json(res, 200, Object.keys(TEMPLATES));
 
       if (m('POST', '/api/preview-zip')) return json(res, 200, await manager.previewZip(await body(req)));
       if (m('POST', '/api/probe')) return json(res, 200, await manager.probe(await body(req)));
       if (m('POST', '/api/downloads')) {
         const b = await body(req);
+        if (!b.urls && require('./metalink').isMetalinkUrl(b.url || '')) return json(res, 200, await manager.addMetalink(b));
         return json(res, 200, b.urls ? manager.addMany(b.urls, b) : manager.add(b));
       }
       if ((p = m('POST', '/api/downloads/:id/start'))) { manager.start(p[0]); return json(res, 200, { ok: true }); }
       if ((p = m('POST', '/api/downloads/:id/stop'))) { await manager.stop(p[0]); return json(res, 200, { ok: true }); }
       if ((p = m('POST', '/api/downloads/:id/redownload'))) { await manager.redownload(p[0]); return json(res, 200, { ok: true }); }
+      if ((p = m('POST', '/api/downloads/:id/stop-keep'))) return json(res, 200, await manager.stopKeep(p[0]));
+      if ((p = m('POST', '/api/downloads/:id/extract'))) return json(res, 200, await manager.extract(p[0]));
+      if ((p = m('POST', '/api/downloads/:id/repair'))) return json(res, 200, await manager.repair(p[0]));
+      // torrents: details, ticked files and order, reannounce, more trackers, recheck
+      if ((p = m('GET', '/api/downloads/:id/torrent'))) return json(res, 200, manager.torrentInfo(p[0]));
+      if (m('GET', '/api/torrent-network')) return json(res, 200, manager.torrentNetworkStatus());
+      if (m('POST', '/api/torrent/open')) return json(res, 200, manager.saveTorrentFile(await body(req)));
+      // RSS feeds and their download rules
+      if (m('GET', '/api/rss')) return json(res, 200, manager.rss.view());
+      if (m('POST', '/api/rss/feeds')) return json(res, 200, await manager.rss.addFeed((await body(req)).url));
+      if ((p = m('DELETE', '/api/rss/feeds/:id'))) return json(res, 200, manager.rss.removeFeed(p[0]));
+      if ((p = m('POST', '/api/rss/feeds/:id/refresh'))) { await manager.rss.refresh(p[0]).catch(() => {}); return json(res, 200, manager.rss.view()); }
+      if (m('PUT', '/api/rss/rules')) return json(res, 200, manager.rss.setRules((await body(req)).rules));
+      if (m('POST', '/api/rss/rules/matches')) return json(res, 200, { items: manager.rss.matches((await body(req)).rule) });
+      if (m('PUT', '/api/rss/interval')) return json(res, 200, manager.rss.setInterval((await body(req)).minutes));
+      if (m('POST', '/api/torrent-links')) return json(res, 200, manager.torrentLinks(!!(await body(req)).on));
+      if (m('POST', '/api/torrent-links/default-apps')) return json(res, 200, { ok: require('./fileassoc').openDefaultApps() });
+      if (m('POST', '/api/torrent-blocklist/refresh')) { manager._loadBlocklist({ force: true }); await manager._blockFetch; return json(res, 200, manager.torrentNetworkStatus().blocklist); }
+      if ((p = m('POST', '/api/downloads/:id/torrent'))) return json(res, 200, await manager.torrentOptions(p[0], await body(req)));
+      if ((p = m('POST', '/api/downloads/:id/torrent/reannounce'))) return json(res, 200, { ok: manager.torrentCommand(p[0], 'reannounce') });
+      if ((p = m('POST', '/api/downloads/:id/torrent/trackers'))) return json(res, 200, await manager.torrentCommand(p[0], 'trackers', await body(req)));
+      if ((p = m('POST', '/api/downloads/:id/torrent/recheck'))) return json(res, 200, await manager.torrentCommand(p[0], 'recheck'));
+      // files of a folder, a GitHub release, a Hugging Face repository or a zip on a server: list, pick, add
+      if (m('POST', '/api/list')) return json(res, 200, await manager.listFiles(await body(req)));
+      if ((p = m('POST', '/api/list/:id/add'))) return json(res, 200, manager.addListed({ ...(await body(req)), id: p[0] }));
       if ((p = m('POST', '/api/downloads/:id/reorder'))) { manager.reorder(p[0], (await body(req)).direction); return json(res, 200, { ok: true }); }
       if ((p = m('POST', '/api/downloads/:id/open'))) {
         const d = manager.get(p[0]);
@@ -161,16 +218,24 @@ function createServer(manager, { port = 6800, token = manager.token(), fallbackP
       }
       if (m('POST', '/api/import')) {
         const b = await body(req);
-        const items = parseImport(b.text);
-        return json(res, 200, { added: manager.addItems(items, { queue: b.queue === undefined ? 'main' : b.queue, duplicatePolicy: 'number' }).length });
+        const items = parseImport(b.text), queue = b.queue === undefined ? 'main' : b.queue;
+        if (b.mode === 'add') return json(res, 200, { added: manager.addItems(items, { queue, duplicatePolicy: 'number' }).length, merged: 0, skipped: 0 });
+        // merge (default): links already in the list are not added again; their empty details are filled in
+        const plan = planMerge(items, manager.downloads.values());
+        let merged = 0;
+        for (const { item, download } of plan.matches) {
+          let changed = false;
+          for (const f of ['description', 'referer', 'category']) if (item[f] && !download.rec[f]) { download.rec[f] = item[f]; changed = true; }
+          if (changed) merged++;
+        }
+        if (merged) manager.save();
+        const added = manager.addItems(plan.fresh, { queue, duplicatePolicy: 'number' }).length;
+        return json(res, 200, { added, merged, skipped: plan.matches.length - merged + plan.skipped });
       }
       if (m('POST', '/api/collect')) return json(res, 200, manager.collect(await body(req)));
+      if ((p = m('POST', '/api/clicknload/:id/answer'))) return json(res, 200, manager.clickNLoadAnswer(p[0], await body(req)));
       if ((p = m('GET', '/api/collect/:id'))) return json(res, 200, manager.collection(p[0]));
-      if ((p = m('POST', '/api/collect/:id/add'))) {
-        const b = await body(req), c = manager.collection(p[0]);
-        const items = (b.items || []).filter(i => c.items.some(x => x.url === i.url)).map(i => ({ url: i.url, fileName: i.fileName, description: i.description, referer: c.referer }));
-        return json(res, 200, { added: manager.addItems(items, { queue: b.queue === undefined ? 'main' : b.queue, saveDir: b.saveDir, category: b.category, startNow: !!b.startNow, duplicatePolicy: 'number' }).length });
-      }
+      if ((p = m('POST', '/api/collect/:id/add'))) return json(res, 200, manager.collectAdd(p[0], await body(req)));
 
       // ----- misc -----
       if ((p = m('POST', '/api/downloads/:id/options'))) return json(res, 200, manager.setDownloadOptions(p[0], await body(req)));
@@ -227,9 +292,22 @@ function createServer(manager, { port = 6800, token = manager.token(), fallbackP
       if (m('POST', '/api/video/tools/install')) return json(res, 200, manager.installVideoTools((await body(req)).tools));
       if (m('POST', '/api/video/tools/update')) return json(res, 200, await manager.updateVideoEngine());
       if (m('POST', '/api/video/open')) return json(res, 200, manager.videoOpen(await body(req)));
+      if (m('POST', '/api/integration-test')) { const t = manager.integrationTest(server.address().port); if ((await body(req)).open !== false) openInBrowser(t.page); return json(res, 200, t); }
+      if ((p = m('GET', '/api/integration-test/:id'))) return json(res, 200, manager.integrationResult(p[0]));
+      if (m('GET', '/api/extension/summary')) return json(res, 200, manager.extensionSummary({ host: url.searchParams.get('host') || '' }));
+      if (m('POST', '/api/extension/site')) return json(res, 200, manager.extensionSite(await body(req)));
+      if (m('PUT', '/api/extension/sites')) return json(res, 200, manager.extensionSites((await body(req)).sites));
+      if (m('POST', '/api/extension/report')) return json(res, 200, manager.extensionReport(await body(req)));
+      if (m('GET', '/api/extension/reports')) return json(res, 200, manager.extensionReports || []);
+      if (m('GET', '/api/adapters')) return json(res, 200, manager.adapterStatus());
+      if (m('GET', '/api/secrets')) return json(res, 200, manager.secretStatus());
+      if (m('POST', '/api/dns/test')) { const b = await body(req); return json(res, 200, await require('./dns').test(b.dns || manager.settings.dns, String(b.host || 'example.com').slice(0, 253))); }
+      if (m('POST', '/api/debrid/check')) return json(res, 200, await manager.debridCheck(await body(req)));
+      if (m('POST', '/api/gallery')) return json(res, 200, manager.addGallery(await body(req)));
       if ((p = m('POST', '/api/video/:id/accept'))) return json(res, 200, manager.videoAccept(p[0], await body(req)));
       if ((p = m('POST', '/api/video/:id/reject'))) return json(res, 200, { ok: manager.videoReject(p[0]) });
       if ((p = m('POST', '/api/video/:id/retry'))) return json(res, 200, { ok: manager.videoRetry(p[0]) });
+      if ((p = m('POST', '/api/video/:id/more'))) return json(res, 200, await manager.videoMore(p[0]));
       if (m('POST', '/api/propose')) return json(res, 200, manager.propose(await body(req)));
       if ((p = m('POST', '/api/proposals/:id/accept'))) return json(res, 200, manager.proposalAccept(p[0], await body(req)));
       if ((p = m('POST', '/api/proposals/:id/reject'))) return json(res, 200, { ok: manager.proposalReject(p[0]) });

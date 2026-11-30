@@ -13,6 +13,13 @@ const net = require('net');
 const PAGE = '<!doctype html><meta charset="utf-8"><title>Advance Download Manager</title><body style="font:16px system-ui;margin:3em"><h2>Advance Download Manager took over this download</h2><p>Check the Advance Download Manager window. You can close this tab.</p>';
 const HOP = ['proxy-connection', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization'];
 
+// types a browser displays itself when a page is opened; every other type (application/octet-stream, x-anything, vnd.*, ...) is saved
+const SHOWN = /^(text\/[\w.+-]+|image\/[\w.+-]+|video\/[\w.+-]+|audio\/[\w.+-]+|application\/(xhtml\+xml|xml|json|[\w.-]+\+(xml|json)|javascript|x-javascript|ecmascript|pdf|wasm)|multipart\/x-mixed-replace)$/;
+function browserShows(contentType) {
+  const m = String(contentType || '').split(';')[0].trim().toLowerCase();
+  return !m || SHOWN.test(m); // no type: the browser sniffs the content and usually shows it
+}
+
 function create(manager, { port = 6801, apiPort = 0 } = {}) {
   const blocked = (host, p) => apiPort && +p === +apiPort && /^(127\.0\.0\.1|localhost|\[::1\])$/i.test(host);
 
@@ -28,8 +35,14 @@ function create(manager, { port = 6801, apiPort = 0 } = {}) {
       let take = false;
       if (req.method === 'GET' && !req.headers.range && upRes.statusCode === 200) {
         const cd = upRes.headers['content-disposition'] || '';
-        const verdict = manager.captureCheck({ url: u.href, mime: upRes.headers['content-type'] || '', size: +upRes.headers['content-length'] || 0 });
-        take = verdict.capture || (/attachment/i.test(cd) && manager.captureCheck({ url: u.href }).reason !== 'address excluded' && manager.captureCheck({ url: u.href }).reason !== 'site excluded');
+        const ct = upRes.headers['content-type'] || '';
+        const verdict = manager.captureCheck({ url: u.href, mime: ct, size: +upRes.headers['content-length'] || 0 });
+        const excluded = () => /excluded/.test(manager.captureCheck({ url: u.href }).reason);
+        // the page was opened (not loaded as a picture / script / XHR inside a page) and the browser cannot show it, so it would
+        // save it as a file: any file type in the world, taken over like the browser extension does ("every file type" option)
+        const opened = /^(document|iframe|frame)$/i.test(req.headers['sec-fetch-dest'] || '') || /^navigate$/i.test(req.headers['sec-fetch-mode'] || '');
+        take = verdict.capture || (/attachment/i.test(cd) && !excluded()) ||
+          (opened && !browserShows(ct) && manager.captureCheck({ url: u.href, browserDownload: true }).capture);
       }
       if (take) {
         upRes.destroy();
@@ -69,4 +82,4 @@ function create(manager, { port = 6801, apiPort = 0 } = {}) {
   };
 }
 
-module.exports = { create };
+module.exports = { create, browserShows };

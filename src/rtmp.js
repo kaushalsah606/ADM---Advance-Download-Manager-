@@ -122,7 +122,8 @@ class ChunkReader {
 function parseUrl(urlStr) {
   const u = new URL(urlStr);
   const secure = u.protocol === 'rtmps:';
-  if (!/^rtmps?:$/.test(u.protocol)) throw fatal(u.protocol === 'rtmpe:' || u.protocol === 'rtmpte:' ? 'Encrypted RTMP (' + u.protocol.slice(0, -1) + ') is not supported' : 'Unsupported RTMP variant: ' + u.protocol);
+  if (u.protocol === 'rtmpt:' || u.protocol === 'rtmpts:') throw Object.assign(fatal('RTMP over HTTP (' + u.protocol.slice(0, -1) + ')'), { viaFfmpeg: true, url: urlStr }); // FFmpeg speaks the HTTP tunnel
+  if (!/^rtmps?:$/.test(u.protocol)) throw fatal(u.protocol === 'rtmpe:' || u.protocol === 'rtmpte:' ? 'Encrypted RTMP (' + u.protocol.slice(0, -1) + ') is a protection scheme and is not supported' : 'Unsupported RTMP variant: ' + u.protocol);
   const port = +u.port || (secure ? 443 : 1935);
   const segs = decodeURIComponent(u.pathname).split('/').filter(Boolean);
   const slist = u.searchParams.get('slist');

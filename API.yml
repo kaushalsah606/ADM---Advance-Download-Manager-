@@ -1,0 +1,110 @@
+openapi: 3.0.0
+info:
+  title: Advance Download Manager local API
+  version: 1.0.0
+  description: |
+    Lets other programs on this computer add and control downloads. The server listens on 127.0.0.1 only.
+    The port is shown in the app (default 6800; 6810-6819 if that one is taken) and written to `session.json` in the data folder.
+    Send a key with every request: the app's own token (`X-Token`), or the API key you set in
+    Options > Downloads (`X-API-Key: KEY` or `Authorization: Bearer KEY`). A key gives full control of the app: keep it private.
+servers:
+  - url: http://127.0.0.1:6800
+security:
+  - apiKey: []
+  - bearer: []
+components:
+  securitySchemes:
+    apiKey: { type: apiKey, in: header, name: X-API-Key }
+    bearer: { type: http, scheme: bearer }
+  schemas:
+    Item:
+      type: object
+      required: [link]
+      properties:
+        type: { type: string, enum: [http, hls], default: http, description: "http covers http(s), ftp, sftp, magnet and .torrent links" }
+        link: { type: string }
+        headers: { type: object, additionalProperties: { type: string }, description: "Only Referer, Cookie and User-Agent are used." }
+        downloadPage: { type: string, description: "Page the link was found on; used as Referer when no Referer header is given." }
+        suggestedName: { type: string }
+paths:
+  /api/ping:
+    post:
+      summary: Check that the app is running and the key is accepted
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, pong: { type: boolean } } } } } }
+        "401": { description: Bad key }
+  /api/queues:
+    get:
+      summary: Download queues (ids usable as queueId)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } } } } }
+  /api/add:
+    post:
+      summary: Add downloads (as a browser extension would)
+      description: |
+        Without `silentAdd` the app shows its "Download File Info" window for each item (or adds at once when that window is switched off in Options).
+        With `silentAdd` nothing is shown; the item waits in the main queue unless `silentStart` is true, which starts it immediately.
+        The body may also be just the array of items.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/Item" } }
+                options:
+                  type: object
+                  properties:
+                    silentAdd: { type: boolean, default: false }
+                    silentStart: { type: boolean, default: false }
+      responses:
+        "200":
+          description: One result per item (an invalid address is reported there, not as an error)
+          content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, results: { type: array, items: { type: object, properties: { link: { type: string }, ok: { type: boolean }, id: { type: string }, proposal: { type: string }, duplicate: { type: boolean }, error: { type: string } } } } } } } }
+        "400": { description: Malformed request; nothing was added }
+  /api/start-headless-download:
+    post:
+      summary: Add one download with a chosen folder / name / queue, with no window
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [downloadSource]
+              properties:
+                downloadSource: { $ref: "#/components/schemas/Item" }
+                folder: { type: string, description: "Absolute path" }
+                name: { type: string }
+                queueId: { type: string, description: "An id from /api/queues" }
+                categoryId: { type: string }
+                startDownload: { type: boolean, default: false }
+                startQueue: { type: boolean, default: false, description: "Start the queue after adding" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, id: { type: string }, duplicate: { type: boolean } } } } } }
+        "400": { description: Unknown queue or category, relative folder, or bad request }
+  /api/state:
+    get:
+      summary: All downloads, queues, categories and settings
+      responses:
+        "200": { description: OK }
+  /api/downloads/{id}/start:
+    post:
+      summary: Start or resume a download
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: OK }
+  /api/downloads/{id}/stop:
+    post:
+      summary: Pause a download
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: OK }
+  /api/downloads/{id}:
+    delete:
+      summary: Remove a download (`?file=1` also deletes the finished file)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: OK }

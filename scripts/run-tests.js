@@ -8,6 +8,6 @@ const { spawnSync } = require('child_process');
 const dir = path.join(__dirname, '..', 'test');
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.test.js')).sort().map(f => path.join(dir, f));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adm-unit-dl-'));
-const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env: { ...process.env, ADM_DOWNLOAD_ROOT: root } });
+const r = spawnSync(process.execPath, ['--test', '--test-timeout=120000', ...files], { stdio: 'inherit', env: { ...process.env, ADM_DOWNLOAD_ROOT: root, ADM_TEST_NO_LAN: '1' } });
 try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* ignore */ }
 process.exit(r.status ?? 1);
