@@ -73,7 +73,7 @@ const origin = http.createServer((req, res) => {
 });
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 test('Digest authentication (MD5): challenge answered, nonce count increases across parallel segments', async () => {
   seen.digestNc.clear(); seen.digestReplays = 0;

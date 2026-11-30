@@ -1,0 +1,89 @@
+{
+  "manifest_version": 3,
+  "name": "Advance Download Manager Integration",
+  "version": "1.2.0",
+  "description": "Send links, pages and videos from Safari to the local Advance Download Manager app (Safari does not let extensions take over downloads: use the right-click menu or the toolbar button).",
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "cookies",
+    "tabs",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "persistent": false
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Advance Download Manager",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "video-button.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "links.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "browser_specific_settings": {
+    "safari": {
+      "strict_min_version": "16.4"
+    }
+  },
+  "commands": {
+    "download-video": {
+      "suggested_key": {
+        "default": "Alt+Shift+V"
+      },
+      "description": "Download the video on this page"
+    },
+    "download-all-links": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "Download all links on this page"
+    },
+    "open-app": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Open Advance Download Manager"
+    }
+  },
+  "homepage_url": "https://github.com/kaushalsah606/Advance-Download-Manager-ADM-"
+}

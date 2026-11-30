@@ -12,7 +12,7 @@ async function fetchBuf(url, { headers, signal, range, ...net }) {
   const { res } = await U.open(url, { headers: h, signal, ...net });
   if (res.statusCode >= 400 || (range && res.statusCode !== 206 && res.statusCode !== 200)) {
     res.resume();
-    const e = new Error('HTTP ' + res.statusCode);
+    const e = new Error('HTTP ' + res.statusCode); e.status = res.statusCode;
     e.fatal = res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 408 && res.statusCode !== 429;
     throw e;
   }
@@ -40,7 +40,9 @@ function parse(text, base) {
     else if (l.startsWith('#EXT-X-KEY:')) {
       const a = attrs(l.slice(11));
       if (a.METHOD === 'NONE') key = -1;
+      else if (a.KEYFORMAT && a.KEYFORMAT !== 'identity') throw Object.assign(new Error('This stream is DRM-protected (' + a.KEYFORMAT + '): it cannot be downloaded'), { fatal: true, drm: true });
       else if (a.METHOD === 'AES-128') { keys.push({ uri: new URL(a.URI, base).href, iv: a.IV || null }); key = keys.length - 1; }
+      else if (/^SAMPLE-AES/.test(a.METHOD)) throw Object.assign(new Error('HLS ' + a.METHOD + ' encryption'), { fatal: true, unsupportedEncryption: true, viaFfmpeg: true }); // a plain key (not DRM): FFmpeg decrypts it
       else throw Object.assign(new Error('Unsupported HLS encryption: ' + a.METHOD), { fatal: true });
     } else if (l.startsWith('#EXT-X-MAP:')) {
       const a = attrs(l.slice(11));
@@ -62,13 +64,15 @@ function parse(text, base) {
 /** Resolve to a media-playlist plan (choosing the highest bandwidth variant of a master playlist). */
 async function loadPlan(url, ctx) {
   let text = (await fetchBuf(url, ctx)).toString('utf8');
-  let p = parse(text, url), at = url;
+  let at = url;
+  const parseAt = (t, u) => { try { return parse(t, u); } catch (e) { if (e.viaFfmpeg) e.url = u; throw e; } }; // FFmpeg is given the chosen quality's playlist
+  let p = parseAt(text, url);
   if (p.master) {
     at = p.master.sort((a, b) => b.bandwidth - a.bandwidth)[0].url;
     text = (await fetchBuf(at, ctx)).toString('utf8');
-    p = parse(text, at);
+    p = parseAt(text, at);
   }
-  if (!p.endlist) throw Object.assign(new Error('Live HLS streams are not supported'), { fatal: true });
+  if (!p.endlist) throw Object.assign(new Error('A live HLS stream'), { fatal: true, live: true, viaFfmpeg: true, url: at }); // recorded with FFmpeg until stopped
   if (!p.segments.length) throw Object.assign(new Error('Empty HLS playlist'), { fatal: true });
   return { segments: p.segments, keys: p.keys, map: p.map };
 }

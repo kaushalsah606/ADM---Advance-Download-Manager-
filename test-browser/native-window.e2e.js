@@ -1,4 +1,5 @@
 'use strict';
+process.env.ADM_SECRETS = process.env.ADM_SECRETS || 'file'; // tests never write to the real password store
 // Windows-only: runs the real native host (AdvanceDownloadManager.exe) from build/app (or ADM_APP_DIR) in self-test mode and checks
 //   - the engine starts and a real top-level window with the right title appears
 //   - the window shows the app UI (inspected through WebView2's debugging port)

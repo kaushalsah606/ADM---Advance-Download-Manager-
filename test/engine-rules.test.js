@@ -40,7 +40,7 @@ const origin = http.createServer((req, res) => {
 });
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 test('policy: connection count follows policy (1 per 10 KB remaining, <= configured, <= 32)', () => {
   assert.strictEqual(policy.connectionsFor(5000, 8), 1, 'tiny file -> one connection');

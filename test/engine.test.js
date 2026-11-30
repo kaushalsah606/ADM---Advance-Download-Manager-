@@ -49,7 +49,7 @@ const origin = http.createServer((req, res) => {
 });
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 const mk = (name, settings = {}) => {
   const m = new Manager({ dataDir: path.join(tmp, name, 'data') }).load();
@@ -71,7 +71,7 @@ test('multi-segment download is byte-identical and really uses several connectio
   assert.strictEqual(sha(path.join(done.saveDir, done.fileName)), SHA);
   assert.ok(log.maxConcurrent >= 3, 'max concurrent connections = ' + log.maxConcurrent);
   assert.ok(new Set(log.ranges.map(r => r[1])).size >= 4, 'distinct range starts');
-  assert.ok(!fs.existsSync(path.join(done.saveDir, done.fileName + '.sgpart')));
+  assert.ok(!fs.existsSync(path.join(done.saveDir, done.fileName + '.part')));
   await m.shutdown();
 });
 

@@ -19,10 +19,19 @@ if (args.includes('-J')) {
   if (/unsupported/.test(url)) { console.error('ERROR: Unsupported URL: ' + url); process.exit(1); }
   if (/login/.test(url)) { console.error("ERROR: [instagram] x: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication."); process.exit(1); }
   if (/fail/.test(url)) { console.error('ERROR: [generic] HTTP Error 404: Not Found'); process.exit(1); }
+  // a playlist or channel listed flat (--flat-playlist): "bigplaylist" has 230 videos, "playlist" 3 (the second one private); -I a:b picks a page
+  if (/playlist|\/@|channel/.test(url) && args.includes('--flat-playlist')) {
+    const n = /bigplaylist/.test(url) ? 230 : 3;
+    const [a, b] = (arg('-I') || '1:100').split(':').map(Number);
+    const all = Array.from({ length: n }, (_, i) => ({ _type: 'url', ie_key: 'Youtube', id: 'vid' + String(i + 1).padStart(8, '0'), url: 'https://site.example/watch?v=vid' + (i + 1), title: i === 1 && n === 3 ? '[Private video]' : 'Clip ' + (i + 1) + ': part/' + (i + 1), duration: 60 + i }));
+    console.log(JSON.stringify({ _type: 'playlist', id: 'PL1', title: 'My List: Best/Of', uploader: 'Some Channel', extractor_key: 'YoutubeTab', playlist_count: n, webpage_url: url, entries: all.slice(a - 1, b) }));
+    process.exit(0);
+  }
   let info;
   if (/single/.test(url)) info = { formats: [{ format_id: 'hd', ext: 'mp4', height: 720, vcodec: 'avc1', acodec: 'mp4a', tbr: 2000, filesize: 700000 }] };
   else info = { formats: [FMT('137', 1080), FMT('136', 720), FMT('22', 720, { acodec: 'mp4a', tbr: 1500, filesize: 650000 }), FMT('18', 360, { acodec: 'mp4a', tbr: 500 }), AUD, { format_id: 'sb0', ext: 'mhtml', format_note: 'storyboard', vcodec: 'none', acodec: 'none' }] };
-  Object.assign(info, { id: 'abc123', title: 'My: Test/Video *1*', extractor_key: 'FakeSite', uploader: 'Some Channel', duration: 20, thumbnail: 'http://127.0.0.1:1/thumb.jpg', webpage_url: url.replace(/#.*/, ''), is_live: /live/.test(url) });
+  Object.assign(info, { id: 'abc123', title: 'My: Test/Video *1*', extractor_key: 'FakeSite', uploader: 'Some Channel', duration: 20, thumbnail: 'http://127.0.0.1:1/thumb.jpg', webpage_url: url.replace(/#.*/, ''), is_live: /live/.test(url),
+    language: 'en', subtitles: { en: [{ ext: 'vtt', name: 'English' }], live_chat: [{ ext: 'json' }] }, automatic_captions: { de: [{ ext: 'vtt', name: 'German' }], 'en-orig': [{ ext: 'vtt', name: 'English (Original)' }], 'x;rm': [{ ext: 'vtt' }] } });
   if (/playlist/.test(url)) info = { _type: 'playlist', entries: [Object.assign({}, info, { _type: 'video' })] };
   console.log(JSON.stringify(info));
   process.exit(0);
@@ -33,7 +42,9 @@ const out = arg('-o');
 const audioOnly = args.includes('-x');
 const dir = path.dirname(out);
 const base = path.basename(out).replace(/\.%\(ext\)s$/, '').replace(/%%/g, '%');
-const final = path.join(dir, base + (audioOnly ? '.mp3' : '.mp4'));
+const final = path.join(dir, base + (audioOnly ? '.' + (arg('--audio-format') || 'mp3') : '.mp4'));
+const subLang = arg('--sub-langs'); // subtitles: written next to the video (like yt-dlp, also when they are embedded as well)
+if (subLang) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, base + '.' + subLang + (args.includes('--convert-subs') ? '.srt' : '.vtt')), '1\n00:00:00,000 --> 00:00:01,000\nhello\n'); }
 const part = final + '.part';
 if (/fail/.test(url)) { console.error('ERROR: [generic] HTTP Error 404: Not Found'); process.exit(1); }
 fs.mkdirSync(dir, { recursive: true });

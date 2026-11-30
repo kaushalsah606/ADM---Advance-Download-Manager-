@@ -25,12 +25,13 @@ async function main() {
   }
   if (!fs.existsSync(path.join(lib, 'lib', 'net462', 'Microsoft.Web.WebView2.Core.dll'))) {
     fs.rmSync(lib, { recursive: true, force: true });
-    fs.copyFileSync(pkg, pkg + '.zip');
-    // .NET's own zip extraction: PowerShell's Expand-Archive breaks when Windows PowerShell picks up PowerShell 7's Archive module (GitHub's Windows runners)
-    execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${pkg}.zip', '${lib}')`], { stdio: 'inherit' });
-    if (!fs.existsSync(path.join(lib, 'lib', 'net462', 'Microsoft.Web.WebView2.Core.dll'))) throw new Error('Could not unpack the WebView2 package');
-    fs.rmSync(pkg + '.zip');
+    // the app's own zip reader (a .nupkg is a zip): PowerShell's Expand-Archive breaks when Windows PowerShell picks up
+    // PowerShell 7's Archive module (GitHub's Windows runners), and its error did not stop the build
+    fs.mkdirSync(lib, { recursive: true });
+    const r = await require('../src/extract').zipRun(pkg, lib);
+    if (r.damaged.length || r.unsupported.length) throw new Error('Could not unpack the WebView2 package');
   }
+  if (!fs.existsSync(path.join(lib, 'lib', 'net462', 'Microsoft.Web.WebView2.Core.dll'))) throw new Error('The WebView2 package has no lib/net462 libraries');
   const csc = [path.join(process.env.windir || 'C:\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe')].find(p => fs.existsSync(p));
   if (!csc) throw new Error('csc.exe (.NET Framework 4) not found');
 

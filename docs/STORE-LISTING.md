@@ -32,7 +32,7 @@ Browsers only install extensions without manual steps when they come from their 
 > • A clean toolbar popup: connection status, switches to take over downloads and to show or hide the video button (also per website), and the media found on the page.
 > • Connects by itself: install the app, install the extension, press Allow once in the app.
 >
-> Requires the Advance Download Manager app (https://github.com/kaushalsah606/ADM---Advance-Download-Manager-). The extension talks only to the app on your own computer (127.0.0.1) and sends nothing to the Internet. Open source (MIT). Privacy policy: https://github.com/kaushalsah606/ADM---Advance-Download-Manager-/blob/main/docs/PRIVACY.md
+> Requires the Advance Download Manager app (https://github.com/kaushalsah606/Advance-Download-Manager-ADM-). The extension talks only to the app on your own computer (127.0.0.1) and sends nothing to the Internet. Open source (MIT). Privacy policy: https://github.com/kaushalsah606/Advance-Download-Manager-ADM-/blob/main/docs/PRIVACY.md
 
 **Category:** Productivity (Chrome / Edge) · Download Management (Firefox)
 
@@ -40,11 +40,14 @@ Browsers only install extensions without manual steps when they come from their 
 
 ## Permission justifications (paste into the store form)
 
-* **downloads** — detect a download the browser starts and cancel it after handing it to the local app.
-* **webRequest** — read response headers (content type and size) to recognise media streams and large files; it never blocks or modifies requests.
+* **downloads** — detect a download the browser starts and cancel it after handing it to the local app; when the app is not running, download a link the user chose in the browser instead.
+* **webRequest** — read response headers (content type and size) to recognise media streams and large files, and keep the fields of a submitted form for two minutes in memory, so that a download started by that form can be sent to the local app with the same form; it never blocks or modifies requests.
 * **cookies** — attach the site's cookies to the download request sent to the local app so downloads that need a login work.
 * **tabs / scripting** — read the links of the active tab for "Download all links" and associate detected media with its tab.
 * **contextMenus** — the "Download with Advance Download Manager" menu entries.
+* **nativeMessaging** — the local app's registered helper gives the extension the connection details, so no pairing prompt is needed.
+* **proxy (optional)** — requested only when the user switches on "Use the browser's proxy for downloads": reads the browser's proxy setting to pass it to the local app; never changes it.
+* **Second content script (`links.js`)** — notices clicks on magnet links (sent to the local app) and Alt+clicks on links (left to the browser); reads nothing else.
 * **Content script on all pages (`<all_urls>`)** — shows the "Download this video" button on video elements and finds the address of the video's post; it runs on every page because videos can be on any site, reads nothing else and sends data only to the app on 127.0.0.1 when the user clicks.
 * **storage** — remember settings (including the websites on which the video button is hidden) and the pairing with the local app.
 * **alarms** — retry connecting to the local app once a minute until the user has allowed it.

@@ -1,4 +1,5 @@
 'use strict';
+process.env.ADM_SECRETS = process.env.ADM_SECRETS || 'file'; // tests never write to the real password store
 // Real-Firefox test of dist/firefox via WebDriver BiDi.
 const http = require('http');
 const fs = require('fs');
@@ -20,7 +21,7 @@ function prepareExtension(src, dst, port) {
   fs.cpSync(src, dst, { recursive: true });
   const f = path.join(dst, 'background.js');
   let s = fs.readFileSync(f, 'utf8');
-  s = s.replace(/enabled: true, port: 6800,/, 'enabled: true, port: ' + port + ',').replace(/const PORTS = \[[^\]]*\];/, 'const PORTS = [' + port + '];');
+  s = s.replace(/ port: 6800,/, ' port: ' + port + ',').replace(/const PORTS = \[[^\]]*\];/, 'const PORTS = [' + port + '];');
   if (!s.includes('const PORTS = [' + port + ']')) throw new Error('could not patch the extension ports');
   fs.writeFileSync(f, s);
   return dst;
@@ -88,13 +89,18 @@ function bidi(url) {
     await nav(ctx0, `moz-extension://${UUID}/options.html`);
     check('extension options page loads', /Advance Download Manager/.test(await ev(ctx0, 'document.title')));
     // NO token is pasted: the extension asks the app to pair by itself
-    let pending = [];
-    for (let i = 0; i < 20 && !pending.length; i++) { await sleep(500); pending = (await api('GET', '/api/pair')).pending; }
-    check('the extension asked to pair on its own (appears as a request in the app)', pending.length === 1 && /^moz-extension:\/\//.test(pending[0].origin), JSON.stringify(pending.map(p => p.browser)));
-    await api('POST', '/api/pair/decision', { origin: pending[0].origin, allow: true });
+    // native messaging (the app's helper is registered: connected at once) or a pairing request allowed in the app
+    let pending = [], native = '';
+    for (let i = 0; i < 20 && !pending.length && !native; i++) { await sleep(500); pending = (await api('GET', '/api/pair')).pending; native = await ev(ctx0, `browser.storage.local.get('token').then(x => x.token || '')`); }
+    check('the extension connected on its own (native messaging) or asked to pair (a request in the app)', native === session.token || (pending.length === 1 && /^moz-extension:\/\//.test(pending[0].origin)), JSON.stringify([!!native, pending.map(p => p.browser)]));
+    if (!native) await api('POST', '/api/pair/decision', { origin: pending[0].origin, allow: true });
     const st = await ev(ctx0, `new Promise(r => browser.runtime.sendMessage({ type: 'pair' }, r))`);
     const stored = await ev(ctx0, `browser.storage.local.get(['token','port']).then(x => x.token + '|' + x.port)`);
-    check('after Allow the extension is connected and has the token (nothing pasted)', st === 'connected' && stored === session.token + '|' + session.port, st);
+    check('after Allow (or native messaging) the extension is connected and has the token (nothing pasted)', st === 'connected' && stored === session.token + '|' + session.port, st);
+    // "Test browser integration" from the extension: Firefox names itself (getBrowserInfo: also LibreWolf, Waterfox, Floorp, Zen)
+    const self = await ev(ctx0, `new Promise(r => browser.runtime.sendMessage({ type: 'selftest', download: false }, x => r(JSON.stringify(x))))`).then(JSON.parse);
+    const ok = n => (self.checks.find(c => c.name === n) || {}).ok;
+    check('"Test browser integration" in Firefox: connected, takes over downloads, forms, cookies; reported to the app as Firefox', self.browser === 'Firefox' && ['Advance Download Manager is running and connected', 'Takes over downloads', 'Downloads from submitted forms', "Sends the site's cookies with downloads"].every(n => ok(n) === true) && (await api('GET', '/api/extension/reports')).some(r => r.browser === 'Firefox'), JSON.stringify(self.checks.map(c => [c.name, c.ok, c.detail])));
 
     // (2) media sniffer + (3) collect, from a normal tab
     const tab = await b.send('browsingContext.create', { type: 'tab' });

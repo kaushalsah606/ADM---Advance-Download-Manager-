@@ -115,7 +115,7 @@ test.before(async () => {
   await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`;
   await new Promise(r => ftpServer.listen(0, '127.0.0.1', r)); ftpPort = ftpServer.address().port;
 });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); ftpServer.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); ftpServer.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 test('FTP: segmented download with REST resume offsets, auth from URL', async () => {
   const m = mk('ftp'); ftpLog.rests.length = 0;
@@ -159,11 +159,13 @@ test('HLS: AES-128 encrypted stream is decrypted (IV from media sequence)', asyn
   await m.shutdown();
 });
 
-test('HLS: live streams are rejected with a clear error', async () => {
+test('HLS: a live stream goes to the FFmpeg recorder; without FFmpeg that is said plainly', async () => {
   const m = mk('hlslive');
+  m.setSettings({ video: { ...m.settings.video, ffmpegPath: path.join(tmp, 'no-ffmpeg.exe') } });
   const v = m.add({ url: base + '/hls/live/index.m3u8', saveDir: path.join(tmp, 'hlslive', 'out'), queue: null, startNow: true });
   const d = await waitFor(m, v.id, x => x.status === 'error');
-  assert.match(d.error, /live/i);
+  assert.match(d.error, /needs FFmpeg/);
+  assert.match(d.warning, /live stream/);
   await m.shutdown();
 });
 

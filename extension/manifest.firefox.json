@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Advance Download Manager Integration",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Send downloads and detected media from the browser to the local Advance Download Manager app.",
   "browser_specific_settings": {
     "gecko": {
@@ -17,7 +17,8 @@
     "cookies",
     "tabs",
     "scripting",
-    "alarms"
+    "alarms",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -55,6 +56,40 @@
       ],
       "run_at": "document_idle",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "links.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
     }
-  ]
+  ],
+  "optional_permissions": [
+    "proxy"
+  ],
+  "commands": {
+    "download-video": {
+      "suggested_key": {
+        "default": "Alt+Shift+V"
+      },
+      "description": "Download the video on this page"
+    },
+    "download-all-links": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "Download all links on this page"
+    },
+    "open-app": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Open Advance Download Manager"
+    }
+  },
+  "homepage_url": "https://github.com/kaushalsah606/Advance-Download-Manager-ADM-"
 }

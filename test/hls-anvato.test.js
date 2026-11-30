@@ -26,7 +26,7 @@ const origin = http.createServer((req, res) => {
 });
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 test('#ANVATO-SEGMENT-INFO, PLAYLIST-TYPE, PROGRAM-DATE-TIME and DISCONTINUITY lines are ignored; all segments are fetched in order', async () => {
   const m = new Manager({ dataDir: path.join(tmp, 'data') }).load();

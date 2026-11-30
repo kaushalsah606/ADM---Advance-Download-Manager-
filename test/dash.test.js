@@ -66,7 +66,7 @@ const origin = http.createServer((req, res) => {
 });
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 const mk = (name, s = {}) => { const m = new Manager({ dataDir: path.join(tmp, name, 'data') }).load(); m.setSettings({ minSplitBytes: 64 * 1024, rampMs: 30, ...s }); return m; };
 const waitFor = (m, id, pred, ms = 30000) => new Promise((resolve, reject) => {
@@ -143,10 +143,11 @@ test('SegmentList with init, byte ranges and BaseURL; two Periods are concatenat
   await m.shutdown();
 });
 
-test('live and DRM-protected manifests are refused with a clear message', async () => {
+test('a live manifest goes to the live recorder (test/ffstream.test.js); DRM-protected ones are refused with a clear message', async () => {
   const m = mk('refuse');
   const live = m.add({ url: base + '/m/live.mpd', saveDir: path.join(tmp, 'refuse', 'o'), queue: null, startNow: true });
-  assert.match((await waitFor(m, live.id, x => x.status === 'error')).error, /Live DASH/);
+  assert.match((await waitFor(m, live.id, x => x.kind === 'dashlive' || x.status === 'error')).warning || '', /live stream/);
+  await m.stop(live.id);
   const drm = m.add({ url: base + '/m/drm.mpd', saveDir: path.join(tmp, 'refuse', 'o2'), queue: null, startNow: true });
   assert.match((await waitFor(m, drm.id, x => x.status === 'error')).error, /DRM-protected/);
   await m.shutdown();

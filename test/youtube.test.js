@@ -44,5 +44,5 @@ test('a stream is fetched in ranged pieces and a second run continues from the f
     assert.deepEqual(asked, [16 * 1024 * 1024], 'only the missing piece is asked for again');
     assert.equal(got, size);
     assert.ok(fs.readFileSync(file).equals(data), 'the file is exactly the stream');
-  } finally { srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { srv.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

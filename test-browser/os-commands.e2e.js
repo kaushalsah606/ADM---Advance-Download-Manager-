@@ -1,4 +1,5 @@
 'use strict';
+process.env.ADM_SECRETS = process.env.ADM_SECRETS || 'file'; // tests never write to the real password store
 // Windows-only. Runs the app's real OS command paths:
 //   * "shut down when done"  -> starts a real `shutdown /s /t 60`, checks Windows reports it as pending, cancels it at once
 //   * Cancel (shutdown /a)   -> checks Windows reports nothing pending afterwards

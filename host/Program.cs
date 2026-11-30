@@ -24,8 +24,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Advance Download Manager")]
 [assembly: AssemblyCompany("@kaushalsah606")]
 [assembly: AssemblyCopyright("MIT License - Copyright (c) 2026 @kaushalsah606")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 [assembly: AssemblyDescription("Free, open-source download manager")]
 
 namespace AdvanceDownloadManager

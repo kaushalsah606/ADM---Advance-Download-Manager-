@@ -11,7 +11,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const current = require('./version');
 
-const DEFAULT_REPO = 'kaushalsah606/ADM---Advance-Download-Manager-';
+const DEFAULT_REPO = 'kaushalsah606/Advance-Download-Manager-ADM-';
 const INSTALL_ARGS = ['/SILENT', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS'];
 
 function cmp(a, b) {

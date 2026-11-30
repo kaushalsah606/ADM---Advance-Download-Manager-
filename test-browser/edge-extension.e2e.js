@@ -1,4 +1,5 @@
 'use strict';
+process.env.ADM_SECRETS = process.env.ADM_SECRETS || 'file'; // tests never write to the real password store
 // Real-browser test of the Chrome/Edge extension: loads dist/chrome in a fresh profile, points it at a live
 // Advance Download Manager server and checks (1) download takeover, (2) media sniffing, (3) "download all links".
 const http = require('http');
@@ -19,7 +20,7 @@ function prepareExtension(src, dst, port) {
   fs.cpSync(src, dst, { recursive: true });
   const f = path.join(dst, 'background.js');
   let s = fs.readFileSync(f, 'utf8');
-  s = s.replace(/enabled: true, port: 6800,/, 'enabled: true, port: ' + port + ',').replace(/const PORTS = \[[^\]]*\];/, 'const PORTS = [' + port + '];');
+  s = s.replace(/ port: 6800,/, ' port: ' + port + ',').replace(/const PORTS = \[[^\]]*\];/, 'const PORTS = [' + port + '];');
   if (!s.includes('const PORTS = [' + port + ']')) throw new Error('could not patch the extension ports');
   fs.writeFileSync(f, s);
   return dst;
@@ -29,10 +30,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 
-const ZIP = Buffer.alloc(2 * 1024 * 1024, 7), MP4 = Buffer.alloc(1024 * 1024, 3);
+const ZIP = Buffer.alloc(2 * 1024 * 1024, 7), MP4 = Buffer.alloc(1024 * 1024, 3), FORMZIP = Buffer.alloc(300 * 1024, 9);
+const formPosts = [];
 const origin = http.createServer((req, res) => {
   if (req.url === '/file.zip') { res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="browser-test.zip"', 'Content-Length': ZIP.length, 'Accept-Ranges': 'bytes' }); return res.end(ZIP); }
   if (req.url === '/video.mp4') { console.log('  [origin] video request, range=' + req.headers.range + ' sec-fetch-dest=' + req.headers['sec-fetch-dest']); res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': MP4.length }); return res.end(MP4); }
+  if (req.url === '/links') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><body><p id="sel">Pick <a href="/doc1.pdf">one</a> and <a href="/doc2.pdf">two</a> or http://127.0.0.1:6821/file.zip here.</p><p>Not this: <a href="/video.mp4">video</a></p><a id="mg" href="magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Test+Torrent">magnet</a> <a id="alt" href="/file.zip?alt=1">alt</a></body></html>'); }
+  if (req.url === '/form') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><body><form method="post" action="/getfile"><input name="ticket" value="T-42 &amp; more"><input name="agree" value="yes"><button id="go">Get the file</button></form></body></html>'); }
+  if (req.url === '/getfile') { // only a POST with the form's fields gets the file (like a download behind a form)
+    const parts = []; req.on('data', d => parts.push(d)); req.on('end', () => {
+      const b = Buffer.concat(parts).toString(); formPosts.push({ method: req.method, body: b, type: req.headers['content-type'] || '' });
+      if (req.method === 'POST' && new URLSearchParams(b).get('ticket') !== 'T-42 & more') { res.writeHead(403); return res.end('wrong form'); }
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="form-file.zip"', 'Content-Length': FORMZIP.length }); res.end(FORMZIP);
+    }); return;
+  }
   if (req.url === '/doc1.pdf' || req.url === '/doc2.pdf') { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline' }); return res.end('%PDF-1.4'); }
   if (req.url === '/video') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end("<html><body style=\"margin:0\"><article style=\"padding:20px\"><a href=\"https://www.instagram.com/reel/ABC123/\">post</a><br><video id=\"v\" width=\"640\" height=\"360\" src=\"/video.mp4\" muted></video></article></body></html>"); }
   if (req.url === '/page') {
@@ -62,7 +73,7 @@ const j = async url => (await fetch(url)).json();
     '--disable-features=DisableLoadExtensionCommandLineSwitch', '--no-first-run', '--no-default-browser-check', '--enable-unsafe-extension-debugging', 'about:blank'], { stdio: 'ignore' });
   let sw;
   try {
-    for (let i = 0; i < 40 && !sw; i++) { await sleep(500); try { sw = (await j('http://127.0.0.1:9333/json/list')).find(t => t.type === 'service_worker' && t.url.includes('background.js')); } catch { /* starting */ } }
+    for (let i = 0; i < 40 && !sw; i++) { await sleep(500); try { sw = (await j('http://127.0.0.1:9333/json/list')).find(t => t.type === 'service_worker' && t.url === 'chrome-extension://' + require('../src/nativemessaging').CHROME_IDS[0] + '/background.js'); } catch { /* starting */ } }
     check('extension service worker is running in the browser', !!sw, sw && sw.url);
     if (!sw) throw new Error('extension did not load');
 
@@ -70,26 +81,30 @@ const j = async url => (await fetch(url)).json();
     await ext.send('Runtime.enable');
     const ev = async expr => (await ext.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result.result.value;
     // NO token is pasted: the extension must find the app and ask to pair by itself (it does so when it is installed)
-    let pending = [];
-    for (let i = 0; i < 20 && !pending.length; i++) { await sleep(500); pending = (await api('GET', '/api/pair')).pending; }
-    check('the extension asked to pair on its own (appears as a request in the app)', pending.length === 1 && /^chrome-extension:\/\//.test(pending[0].origin), JSON.stringify(pending.map(p => p.browser)));
-    check('while waiting, the extension has no token yet', !(await ev(`chrome.storage.local.get('token').then(x => x.token)`)));
+    // two ways: native messaging (the app's helper is registered for this browser: connected at once, no prompt) or a
+    // pairing request the user allows in the app
+    let pending = [], native = '';
+    for (let i = 0; i < 20 && !pending.length && !native; i++) { await sleep(500); pending = (await api('GET', '/api/pair')).pending; native = await ev(`chrome.storage.local.get('token').then(x => x.token)`); }
+    check('the extension connected on its own (native messaging) or asked to pair (a request in the app)', native === session.token || (pending.length === 1 && /^chrome-extension:\/\//.test(pending[0].origin)), JSON.stringify([!!native, pending.map(p => p.browser)]));
+    if (!native) check('while waiting, the extension has no token yet', !(await ev(`chrome.storage.local.get('token').then(x => x.token)`)));
 
     const ver = await j('http://127.0.0.1:9333/json/version');
     const browser = await cdpConnect(ver.webSocketDebuggerUrl);
     const { result: { targetId } } = await browser.send('Target.createTarget', { url: 'about:blank' });
     const { result: { sessionId } } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
     const page = (m, p) => browser.send(m, p, sessionId);
+    await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(tmp, 'browser-dl'), eventsEnabled: true }); // headless: let pages start downloads (the extension sees them)
 
     const extId = new URL(sw.url).host;
     const { result: { targetId: popupId } } = await browser.send('Target.createTarget', { url: `chrome-extension://${extId}/popup.html` });
     const { result: { sessionId: popupSess } } = await browser.send('Target.attachToTarget', { targetId: popupId, flatten: true });
     // the user presses Allow in the app
-    await api('POST', '/api/pair/decision', { origin: pending[0].origin, allow: true });
+    if (!native) await api('POST', '/api/pair/decision', { origin: pending[0].origin, allow: true });
     const pev = async expr => (await browser.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, popupSess)).result.result.value;
+    if (native) await sleep(1500); // the popup page loads
     const st = await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'pair' }, r))`);
     const stored = await ev(`chrome.storage.local.get(['token','port']).then(x => x.token + '|' + x.port)`);
-    check('after Allow the extension is connected and has the token (nothing pasted)', st === 'connected' && stored === session.token + '|' + session.port, st);
+    check('after Allow (or native messaging) the extension is connected and has the token (nothing pasted)', st === 'connected' && stored === session.token + '|' + session.port, JSON.stringify([st, stored === session.token + '|' + session.port]));
     // (2) media sniffing: open the page that plays a video
     await page('Page.enable'); await page('Page.navigate', { url: 'http://127.0.0.1:6821/page' }); await sleep(2500);
     await page('Runtime.evaluate', { expression: "fetch('/video.mp4').then(r => r.arrayBuffer()).then(b => b.byteLength)", awaitPromise: true }); // headless tabs may not autoplay: request the media explicitly
@@ -180,6 +195,116 @@ const j = async url => (await fetch(url)).json();
     const n2 = (await state()).downloads.length;
     await page('Runtime.evaluate', { expression: "document.getElementById('z').click()", userGesture: true }); await sleep(2500);
     check('with "Take over downloads" off, nothing is sent', (await state()).downloads.length === n2 && (await state()).proposals.length === 0);
+    await ev(`chrome.storage.local.set({ enabled: true })`);
+
+    // (51) a download that starts from a submitted form: the form is submitted in the page for real (the extension keeps
+    // its fields); headless Edge doesn't start downloads from pages, so the download itself is started the way the browser
+    // would (same address); the app must send the same form again (POST, same fields) instead of a GET
+    await page('Page.navigate', { url: 'http://127.0.0.1:6821/form' }); await sleep(1500);
+    await page('Runtime.evaluate', { expression: "document.getElementById('go').click()", userGesture: true });
+    // the browser starts the download from the form's answer (it does with downloads allowed); the extension takes it
+    // over with the form it kept. Where this browser doesn't, the download is started at the same address instead.
+    let fprop, formKept = false, real = false;
+    for (let i = 0; i < 12 && !fprop && !formKept; i++) {
+      await sleep(300);
+      fprop = (await state()).proposals.find(p => /getfile/.test(p.url));
+      if (!fprop) formKept = await ev("forms.has('http://127.0.0.1:6821/getfile')");
+    }
+    real = !!fprop;
+    check('the extension saw the form being submitted and kept its fields (used by the download the browser started)', real || formKept === true, JSON.stringify({ real, formKept }));
+    if (!real) await ev("chrome.downloads.download({ url: 'http://127.0.0.1:6821/getfile' })");
+    for (let i = 0; i < 24 && !(fprop && fprop.status === 'ready'); i++) { await sleep(500); fprop = (await state()).proposals.find(p => /getfile/.test(p.url)); }
+    check('a form download reaches the app (asked first; the form is not sent again just to read the file information)', !!fprop && fprop.status === 'ready' && !fprop.error, fprop && JSON.stringify([fprop.status, fprop.error]));
+    if (fprop) {
+      const postsBefore = formPosts.length;
+      await api('POST', '/api/proposals/' + fprop.id + '/accept', { action: 'start' });
+      let fd;
+      for (let i = 0; i < 30 && !(fd && fd.status === 'complete'); i++) { await sleep(500); fd = (await state()).downloads.find(d => /getfile/.test(d.url)); }
+      const mine = formPosts.slice(postsBefore);
+      check('the app sent the form again (POST, the same fields, form encoding) and got the file', !!fd && fd.status === 'complete' && fd.size === FORMZIP.length && fd.fileName === 'form-file.zip' && mine.length === 1 && mine[0].method === 'POST' && new URLSearchParams(mine[0].body).get('ticket') === 'T-42 & more' && new URLSearchParams(mine[0].body).get('agree') === 'yes' && /x-www-form-urlencoded/.test(mine[0].type), JSON.stringify([fd && fd.fileName, fd && fd.status, fd && fd.error, mine]));
+    }
+
+    // (52) the extension's own test (its parts; the real test download is checked below)
+    const selfTest = await ev('selfTest({ download: false })');
+    const byName = n => (selfTest.checks.find(c => c.name === n) || {}).ok;
+    check('"Test browser integration" in the extension: connected, takes over downloads, forms, cookies, hands back', ['Advance Download Manager is running and connected', 'Takes over downloads', 'Gives downloads back to the browser when the app is closed', 'Downloads from submitted forms', "Sends the site's cookies with downloads"].every(n => byName(n) === true), JSON.stringify(selfTest.checks.map(c => [c.name, c.ok, c.detail])));
+    const reports = await api('GET', '/api/extension/reports');
+    check('the extension\'s test result is shown in the app (Options → Browser)', reports.length === 1 && reports[0].browser === 'Edge' && reports[0].checks.length >= 6, JSON.stringify(reports).slice(0, 200));
+    // the app's "Test browser integration": its test page opens, and its test download reaches the app through the extension
+    const it = await api('POST', '/api/integration-test', { open: false });
+    await page('Page.navigate', { url: it.page }); await sleep(800);
+    const pageOk = (await page('Runtime.evaluate', { expression: "document.title + '|' + document.getElementById('f').getAttribute('href')", returnByValue: true })).result.result.value;
+    await ev("chrome.downloads.download({ url: " + JSON.stringify(it.page + '/adm-integration-test.zip') + " })");
+    let itr;
+    for (let i = 0; i < 20 && !(itr && itr.taken); i++) { await sleep(500); itr = await api('GET', '/api/integration-test/' + it.id); }
+    check('the app\'s test page: its download is handed to the app by the extension, which names the browser', /integration test/.test(pageOk) && !!itr && !!itr.taken && itr.taken.browser === 'Edge', JSON.stringify([pageOk, itr]));
+    check('the test download is not added to the list', !(await state()).downloads.some(d => /integration-test/.test(d.url)));
+
+
+    // ---- the popup: the app's downloads, the link box, the per-site switch, opening the app ----
+    const sum = await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'summary', host: '127.0.0.1' }, r))`);
+    check('the popup gets the app\'s downloads (running first), the counts and this site\'s state', sum && sum.ok && sum.downloads.length >= 2 && sum.downloads.every(d => d.id && 'done' in d) && typeof sum.active === 'number' && sum.siteExcluded === false, JSON.stringify(sum).slice(0, 200));
+    await browser.send('Page.reload', {}, popupSess); await sleep(1800);
+    const rows = await pev("document.querySelectorAll('#dls .it').length + '|' + document.querySelector('#dls .it b').textContent + '|' + document.querySelector('#siteTakeRow').hidden");
+    check('the popup lists them with progress and a pause / resume / open button', /^[1-5]\|.+\|/.test(String(rows)), String(rows));
+    const done = sum.downloads.find(d => d.status === 'complete');
+    // pause and resume one from the popup: a new download from the slow-ish origin
+    const addR = await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'add', url: 'http://127.0.0.1:6821/doc2.pdf', referrer: 'http://127.0.0.1:6821/page' }, r))`);
+    let pp; for (let i = 0; i < 10 && !pp; i++) { await sleep(300); pp = (await state()).proposals.find(p => /doc2\.pdf/.test(p.url)); }
+    check('a link pasted in the popup is sent to the app', addR && addR.ok === true && !!pp, JSON.stringify(addR));
+    if (pp) await api('POST', '/api/proposals/' + pp.id + '/reject', {});
+    const badAdd = await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'add', url: 'not a link' }, r))`);
+    check('something that is not a link is refused with a message', badAdd && badAdd.ok === false && /Not a link/.test(badAdd.message));
+    if (done) check('"open" on a finished download asks the app to open the file', (await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'control', id: '${done.id}', action: 'start' }, r))`)) === true);
+    // the site switch: this site is not taken over any more, then again
+    await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'site', host: '127.0.0.1', takeover: false }, r))`);
+    const excluded = (await api('GET', '/api/state')).settings.noTakeoverSites;
+    const cc = await api('POST', '/api/capture-check', { url: 'http://127.0.0.1:6821/file.zip', browserDownload: true });
+    check('"Take over on this site" off: the site joins the app\'s never-take-over list and its downloads stay in the browser', excluded.includes('127.0.0.1') && cc.capture === false, JSON.stringify([excluded, cc]));
+    await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'site', host: '127.0.0.1', takeover: true }, r))`);
+    check('switched on again, the site leaves the list', !(await api('GET', '/api/state')).settings.noTakeoverSites.includes('127.0.0.1'));
+    // the options page edits the same list
+    const setR = await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'sites', set: ['ads.example', '*.cdn.example'] }, r))`);
+    check('the options page edits the app\'s never-take-over list', setR && setR.ok && JSON.stringify((await api('GET', '/api/state')).settings.noTakeoverSites) === JSON.stringify(['ads.example', '*.cdn.example']), JSON.stringify(setR));
+    await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'sites', set: [] }, r))`);
+    // open the app
+    await pev(`new Promise(r => chrome.runtime.sendMessage({ type: 'openApp' }, r))`); await sleep(800);
+    check('"Open the app" opens (or shows) the app\'s page', (await j('http://127.0.0.1:9333/json/list')).some(t => t.type === 'page' && t.url.startsWith('http://127.0.0.1:6810/')));
+    check('the keyboard shortcuts are registered (video, all links, open the app)', JSON.stringify((await ev('chrome.commands.getAll().then(l => l.map(c => c.name).filter(n => n[0] !== "_").sort())'))) === JSON.stringify(['download-all-links', 'download-video', 'open-app']));
+
+    // ---- links in a page: the selection, magnet links, Alt+click ----
+    await page('Page.navigate', { url: 'http://127.0.0.1:6821/links' }); await sleep(1500);
+    await page('Runtime.evaluate', { expression: "getSelection().selectAllChildren(document.getElementById('sel'))" });
+    const collId = await ev("chrome.tabs.query({}).then(ts => collectLinks(ts.find(t => t.url.endsWith('/links')), { selection: true }))");
+    const coll = collId ? await api('GET', '/api/collect/' + collId) : null;
+    const curls = coll ? JSON.stringify(coll) : '';
+    check('"Download all links in the selection": the two links and the written address, not the rest of the page', !!coll && /doc1\.pdf/.test(curls) && /doc2\.pdf/.test(curls) && /file\.zip/.test(curls) && !/video\.mp4/.test(curls), curls.slice(0, 300));
+    // a magnet link clicked in the page goes to the app
+    const nBefore = (await state()).proposals.length + (await state()).downloads.length;
+    await page('Runtime.evaluate', { expression: "document.getElementById('mg').click()", userGesture: true });
+    let mg; for (let i = 0; i < 12 && !mg; i++) { await sleep(400); const st2 = await state(); mg = [...st2.proposals, ...st2.downloads].find(x => /^magnet:/.test(x.url)); }
+    check('a magnet link clicked on a page is added in the app', !!mg && (await state()).proposals.length + (await state()).downloads.length > nBefore, mg && mg.url.slice(0, 60));
+    if (mg && mg.status !== undefined && (await state()).proposals.some(p => p.id === mg.id)) await api('POST', '/api/proposals/' + mg.id + '/reject', {});
+    else if (mg) await api('DELETE', '/api/downloads/' + mg.id);
+    // Alt held on a link: the browser downloads it itself (the content script tells the extension first)
+    await ev('chrome.downloads.erase({})');
+    await page('Runtime.evaluate', { expression: "document.getElementById('alt').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, altKey: true }))" });
+    await sleep(300);
+    await ev("chrome.downloads.download({ url: 'http://127.0.0.1:6821/file.zip?alt=1' })");
+    await sleep(2500);
+    const altKept = await ev("chrome.downloads.search({}).then(l => l.filter(d => /alt=1/.test(d.url)).length)");
+    check('Alt+click: the browser keeps that download (not sent to the app)', altKept === 1 && !(await state()).proposals.some(p => /alt=1/.test(p.url)) && !(await state()).downloads.some(d => /alt=1/.test(d.url)), String(altKept));
+
+    // (50) the app is closed: "Download with…" downloads in the browser instead
+    adm.kill(); await sleep(1500);
+    await ev(`chrome.downloads.erase({})`);
+    const handed = await ev(`sendOrHandBack('http://127.0.0.1:6821/file.zip', 'http://127.0.0.1:6821/page')`);
+    let kept = [];
+    for (let i = 0; i < 10 && !kept.length; i++) { await sleep(500); kept = await ev(`chrome.downloads.search({}).then(l => l.filter(d => /file\\.zip/.test(d.url)).map(d => d.state))`); }
+    check('with the app closed, the download is handed back to the browser (and not taken over again)', handed === true && kept.length === 1, JSON.stringify([handed, kept]));
+    await ev(`chrome.storage.local.set({ fallback: false })`);
+    const notHanded = await ev(`sendOrHandBack('http://127.0.0.1:6821/doc1.pdf', '')`);
+    check('with "Download in the browser when the app isn\'t running" off, nothing happens', notHanded === false);
   } catch (e) {
     check('test run', false, e.message);
   } finally {

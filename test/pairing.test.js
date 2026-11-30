@@ -18,7 +18,7 @@ test.before(async () => {
   srv = createServer(m, { port: 0 });
   port = await srv.listen();
 });
-test.after(async () => { await m.shutdown(); srv.server.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(async () => { await m.shutdown(); srv.server.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
 function call(method, p, { origin, token, body } = {}) {
   return new Promise((resolve, reject) => {

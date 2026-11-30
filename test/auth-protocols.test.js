@@ -121,11 +121,11 @@ const waitFor = (m, id, pred, ms = 30000) => new Promise((resolve, reject) => {
 const done = (m, id, ms) => waitFor(m, id, x => x.status === 'complete' || x.status === 'error', ms);
 let base;
 test.before(async () => { await new Promise(r => origin.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${origin.address().port}`; });
-test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true }); void ntlmInfo; });
+test.after(() => { origin.closeAllConnections?.(); origin.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); void ntlmInfo; });
 
 test('NTLM: three-message handshake on ONE connection, domain\\user form, parallel segments each authenticate', async () => {
   Object.assign(log, { handshakes: 0, sameSocketOk: 0, sameSocketBad: 0, rejected: 0 });
-  const m = mk('ntlm', { maxConnections: 4 });
+  const m = mk('ntlm', { maxConnections: 4, smartSplit: false });
   const v = m.add({ url: base + '/file.bin', username: 'CORP\\bob', password: 's3cret', saveDir: path.join(tmp, 'ntlm', 'o'), queue: null, startNow: true });
   const d = await done(m, v.id);
   assert.strictEqual(d.status, 'complete', d.error);

@@ -17,6 +17,11 @@
   .bar { display: flex; align-items: center; gap: 12px; }
   #msg { color: var(--muted); }
   .head .name { font-size: 17px; }
+  #tests { display: grid; gap: 6px; }
+  #tests div { display: grid; grid-template-columns: 20px 1fr; gap: 6px; font-size: 12.5px; }
+  #tests i { font-style: normal; font-weight: 700; }
+  #tests .ok i { color: #16874a; } #tests .bad i { color: #c62828; } #tests .na i { color: var(--muted); }
+  #tests span { color: var(--muted); display: block; font-size: 11.5px; }
 </style>
 <body>
 <div class="wrap">
@@ -30,7 +35,8 @@
   <div class="card">
     <div class="pad">
       <p>The extension connects to the app by itself. If a window in Advance Download Manager asks <b>Allow this browser extension to connect?</b>, press <b>Allow</b> once.</p>
-      <div><button class="btn primary" id="pair">Connect now</button></div>
+      <div class="bar"><button class="btn primary" id="pair">Connect now</button><button class="btn" id="test">Test browser integration</button></div>
+      <div id="tests" hidden></div>
     </div>
     <details>
       <summary>Advanced: connect by hand</summary>
@@ -60,9 +66,28 @@
       <textarea id="types" rows="3"></textarea><div class="hint">Extensions separated by spaces, for example: zip rar 7z exe msi iso pdf mp4</div></div>
       <div><label class="l" for="min">Ignore files smaller than (KB)</label>
       <input id="min" type="number" min="0"><div class="hint">0 turns the size filter off.</div></div>
+      <div><label class="l" for="nosites">Never take over downloads from these websites</label>
+      <textarea id="nosites" rows="3" placeholder="example.com, *.another-site.org"></textarea><div class="hint" id="nositesHint">One website per line or separated by commas. Kept in the app (Options → File Types), so the app and every browser use the same list. The toolbar popup has a switch for the current site.</div></div>
+      <div class="hint">Hold <b>Alt</b> while clicking a link to let the browser download that file itself.</div>
+    </div>
+    <div class="row"><div class="t"><b>Open magnet links in the app</b><span>Clicking a magnet: link on a page adds the torrent to Advance Download Manager (when the app isn't running, the browser handles it as before)</span></div>
+      <label class="sw"><input type="checkbox" id="magnets"><i></i></label></div>
+  </div>
+  <h2>Keyboard shortcuts</h2>
+  <div class="card">
+    <div class="pad">
+      <div id="keys" class="hint">…</div>
+      <div><a href="#" id="keysLink">Change the shortcuts</a></div>
     </div>
   </div>
 
+  <h2>When the app is closed, and proxies</h2>
+  <div class="card">
+    <div class="row"><div class="t"><b>Download in the browser when the app isn't running</b><span>"Download with Advance Download Manager" and the popup's Download buttons then download with the browser instead of doing nothing</span></div>
+      <label class="sw"><input type="checkbox" id="fallback"><i></i></label></div>
+    <div class="row"><div class="t"><b>Use the browser's proxy for downloads</b><span>Sends the proxy the browser (or a VPN / proxy extension) uses with each download, so the app connects the same way. Asks for the "proxy" permission. PAC scripts and HTTPS proxies are not passed.</span></div>
+      <label class="sw"><input type="checkbox" id="passProxy"><i></i></label></div>
+  </div>
   <div class="bar"><button class="btn primary" id="save">Save</button><span id="msg"></span></div>
 </div>
 <script src="options.js"></script>
