@@ -41,6 +41,29 @@ async function pairNative() {
   } catch { /* host not registered (portable copy / older install) or app not running: use the local-port pairing */ }
   return null;
 }
+let launching = null;
+/** The app is not running: its native-messaging helper starts it (in the background, no main window) and hands over port + token once it answers. */
+function launchApp() {
+  if (launching) return launching;
+  launching = (async () => {
+    try {
+      const r = await chrome.runtime.sendNativeMessage(NATIVE_HOST, { type: 'launch' });
+      if (r && r.ok && r.port && r.token) { await chrome.storage.local.set({ port: r.port, token: r.token, pairState: 'connected' }); return true; }
+    } catch { /* helper not registered (portable copy, Safari) */ }
+    return false;
+  })().finally(() => { launching = null; });
+  return launching;
+}
+/** Connected to a running app: starts it first when it is closed. */
+async function ensureApp() {
+  let c = await cfg();
+  if (c.token) {
+    try { const r = await fetch(`http://127.0.0.1:${c.port}/api/extension/summary`, { headers: { 'X-Token': c.token } }); if (r.ok) return true; } catch { /* not running */ }
+  }
+  if (await launchApp()) return true;
+  c = await cfg();
+  return !!c.token && (await pairNow()) === 'connected';
+}
 let pairing = null;
 /** Ask the app for the token. Returns 'connected' | 'waiting' (the user has not pressed Allow yet) | 'denied' | 'offline'. */
 function pairNow() {
@@ -71,10 +94,10 @@ chrome.runtime.onStartup.addListener(() => { pairNow(); });
 /** Sends a download to the app: true when it took it. */
 async function send(url, referrer, extra = {}) { return (await sendTo(url, referrer, extra)).ok; }
 /** { ok, offline }: offline when the app isn't running or isn't connected (then the browser can download it itself). */
-async function sendTo(url, referrer, extra = {}) {
+async function sendTo(url, referrer, extra = {}, retried = false) {
   let c = await cfg();
   if (!c.token) {
-    const st = await pairNow();
+    const st = (await launchApp()) ? 'connected' : await pairNow();
     if (st !== 'connected') { badge(st === 'waiting' ? 'ALLOW' : 'OFF', '#c62828'); return { ok: false, offline: true }; }
     c = await cfg();
   }
@@ -88,7 +111,10 @@ async function sendTo(url, referrer, extra = {}) {
     if (r.status === 401) { await chrome.storage.local.set({ token: '', pairState: 'offline' }); pairNow(); }
     badge(r.ok ? 'OK' : 'ERR', r.ok ? '#16874a' : '#c62828');
     return { ok: r.ok, offline: false };
-  } catch { badge('OFF', '#c62828'); return { ok: false, offline: true }; }
+  } catch {
+    if (!retried && await launchApp()) return sendTo(url, referrer, extra, true); // the app was closed: started, try again
+    badge('OFF', '#c62828'); return { ok: false, offline: true };
+  }
 }
 
 // ---- the app isn't running: the browser downloads it itself ("Download with…" from the menu or the popup)
@@ -211,10 +237,13 @@ if (HAS_DOWNLOADS) chrome.downloads.onCreated.addListener(async item => {
   const fromForm = form && (!item.finalUrl || item.finalUrl === item.url);
   if (fromForm && form.unsupported) return; // a form with files or binary data: the browser keeps it
   if (form) forms.delete(item.url);
-  if (!c.token) { pairNow(); return; } // not connected yet: the browser keeps this download
   if (c.minSizeKB && item.fileSize > 0 && item.fileSize < c.minSizeKB * 1024) return;
+  const ask = () => call('/api/capture-check', { url, mime: item.mime || '', size: item.fileSize || 0, extraTypes: c.types, browserDownload: true });
   let verdict;
-  try { verdict = await call('/api/capture-check', { url, mime: item.mime || '', size: item.fileSize || 0, extraTypes: c.types, browserDownload: true }); } catch { return; }
+  try { if (!c.token) throw new Error('not connected'); verdict = await ask(); } catch {
+    if (!(await ensureApp())) { if (!c.token) pairNow(); return; } // the app cannot be started: the browser keeps this download
+    try { verdict = await ask(); } catch { return; }
+  }
   if (!verdict.capture) return;
   const ok = await send(url, item.referrer, { ...(item.incognito ? { private: true } : {}), ...(fromForm ? { post: form.post } : {}) }); // from a private window: the app does not keep it in its saved list
   if (ok) await dropBrowserCopy(item.id);
@@ -299,9 +328,9 @@ async function cookiesFor(urls) {
   }
   return [...seen.values()].slice(0, 400);
 }
-async function sendVideo({ urls, title, tabId, tabUrl }) {
+async function sendVideo({ urls, title, tabId, tabUrl }, retried = false) {
   let c = await cfg();
-  if (!c.token) { const st = await pairNow(); if (st !== 'connected') { badge(st === 'waiting' ? 'ALLOW' : 'OFF', '#c62828'); return { ok: false, message: st === 'waiting' ? 'Press Allow in Advance Download Manager' : 'Advance Download Manager is not running' }; } c = await cfg(); }
+  if (!c.token) { const st = (await launchApp()) ? 'connected' : await pairNow(); if (st !== 'connected') { badge(st === 'waiting' ? 'ALLOW' : 'OFF', '#c62828'); return { ok: false, message: st === 'waiting' ? 'Press Allow in Advance Download Manager' : 'Advance Download Manager is not running' }; } c = await cfg(); }
   const list = [...new Set([...(urls || []), tabUrl].filter(u => /^https?:/i.test(u || '')))].slice(0, 4);
   if (!list.length) return { ok: false, message: 'No page address' };
   try {
@@ -311,7 +340,10 @@ async function sendVideo({ urls, title, tabId, tabUrl }) {
     });
     badge('OK', '#16874a');
     return { ok: true, id: r.id };
-  } catch { badge('OFF', '#c62828'); return { ok: false, message: 'Advance Download Manager is not running' }; }
+  } catch {
+    if (!retried && await ensureApp()) return sendVideo({ urls, title, tabId, tabUrl }, true); // the app was closed: started, try again
+    badge('OFF', '#c62828'); return { ok: false, message: 'Advance Download Manager is not running' };
+  }
 }
 
 // 2) sniff media (video / audio / HLS) per tab, like a media panel on web players

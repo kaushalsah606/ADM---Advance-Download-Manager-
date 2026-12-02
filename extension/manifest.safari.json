@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Advance Download Manager Integration",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Send links, pages and videos from Safari to the local Advance Download Manager app (Safari does not let extensions take over downloads: use the right-click menu or the toolbar button).",
   "permissions": [
     "contextMenus",

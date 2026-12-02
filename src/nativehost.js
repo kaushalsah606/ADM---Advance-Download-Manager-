@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { spawn } = require('child_process');
 
 const MAX_IN = 1024 * 1024; // sanity limit for what the browser sends us
 
@@ -52,14 +53,52 @@ function readSession(dataDir) {
   } catch { return null; }
 }
 
+/**
+ * Starts the app in the background (no main window): the Windows app (AdvanceDownloadManager.exe next to the engine), or the engine
+ * itself from source / on Linux and macOS. Detached, with no handles of ours: stdout carries only protocol data.
+ */
+function startApp(dataDir, { execPath = process.execPath, packaged = require('./paths').isPackaged, platform = process.platform, run = spawn } = {}) {
+  const env = { ...process.env };
+  const defaultData = path.join(require('os').homedir(), '.advance-download-manager');
+  if (path.resolve(dataDir) !== path.resolve(defaultData)) env.ADM_DATA_DIR = dataDir;
+  let cmd, args;
+  const hostExe = path.join(path.dirname(execPath), 'AdvanceDownloadManager.exe');
+  if (platform === 'win32' && packaged && fs.existsSync(hostExe)) { cmd = hostExe; args = ['--minimized', '--from-browser']; }
+  else { cmd = execPath; args = [...(packaged ? [] : [path.join(__dirname, '..', 'bin', 'advance-download-manager.js')]), '--no-open', '--data', dataDir]; }
+  try {
+    const child = run(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true, env, cwd: path.dirname(cmd) });
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch { return false; }
+}
+
+/** The app is running (or was started) and answers: { port, token }, else null. */
+async function waitForApp(dataDir, timeoutMs, stepMs = 400) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const s = readSession(dataDir);
+    if (s && await probe(s)) return s;
+    await new Promise(r => setTimeout(r, stepMs));
+  }
+  return null;
+}
+
 /** Answers one message. Never throws. */
-async function handle(msg, { dataDir, version = '' }) {
+async function handle(msg, { dataDir, version = '', launch = startApp, launchWaitMs = 30000 }) {
   const type = msg && msg.type;
   if (type === 'ping') return { ok: true, host: 'advance-download-manager', version };
   if (type === 'connect') {
     const s = readSession(dataDir);
     if (!s || !(await probe(s))) return { ok: false, error: 'offline' };
     return { ok: true, port: s.port, token: s.token };
+  }
+  if (type === 'launch') { // the user asked for a download while the app was closed: start it, then hand over port + token
+    let s = readSession(dataDir);
+    if (s && await probe(s)) return { ok: true, port: s.port, token: s.token, started: false };
+    if (!launch(dataDir)) return { ok: false, error: 'cannot-start' };
+    s = await waitForApp(dataDir, launchWaitMs);
+    return s ? { ok: true, port: s.port, token: s.token, started: true } : { ok: false, error: 'timeout' };
   }
   return { ok: false, error: 'unknown-type' };
 }
@@ -75,7 +114,7 @@ function callerAllowed(argv, allowedOrigins) {
 }
 
 /** Runs until the browser closes stdin. */
-function main({ dataDir, argv = process.argv, stdin = process.stdin, stdout = process.stdout, allowedOrigins = null, version = '' } = {}) {
+function main({ dataDir, argv = process.argv, stdin = process.stdin, stdout = process.stdout, allowedOrigins = null, version = '', launch } = {}) {
   if (allowedOrigins && !callerAllowed(argv, allowedOrigins)) return Promise.resolve(1);
   return new Promise(resolve => {
     const dec = new Decoder();
@@ -83,11 +122,11 @@ function main({ dataDir, argv = process.argv, stdin = process.stdin, stdout = pr
     stdin.on('data', chunk => {
       let msgs;
       try { msgs = dec.push(chunk); } catch { return resolve(1); }
-      for (const m of msgs) chain = chain.then(() => handle(m, { dataDir, version })).then(r => { stdout.write(encode(r)); });
+      for (const m of msgs) chain = chain.then(() => handle(m, { dataDir, version, ...(launch ? { launch } : {}) })).then(r => { stdout.write(encode(r)); });
     });
     stdin.on('end', () => { chain.then(() => resolve(0)); });
     stdin.on('error', () => resolve(1));
   });
 }
 
-module.exports = { encode, Decoder, handle, probe, readSession, callerAllowed, main };
+module.exports = { encode, Decoder, handle, probe, readSession, callerAllowed, startApp, waitForApp, main };

@@ -41,6 +41,30 @@ test('connect: offline when no app runs, token + port when it does', async () =>
   assert.strictEqual((await nh.handle({ type: 'ping' }, { dataDir })).ok, true);
 });
 
+test('launch: the app is started when it is closed, then port + token are handed over', async () => {
+  fs.writeFileSync(path.join(dataDir, 'session.json'), JSON.stringify({ port, token: srv.token }));
+  let started = 0;
+  assert.deepStrictEqual(await nh.handle({ type: 'launch' }, { dataDir, launch: () => { started++; return true; } }), { ok: true, port, token: srv.token, started: false });
+  assert.strictEqual(started, 0, 'a running app is not started again');
+  fs.rmSync(path.join(dataDir, 'session.json'));
+  const launch = () => { started++; setTimeout(() => fs.writeFileSync(path.join(dataDir, 'session.json'), JSON.stringify({ port, token: srv.token })), 300); return true; }; // the app comes up a moment later
+  assert.deepStrictEqual(await nh.handle({ type: 'launch' }, { dataDir, launch, launchWaitMs: 5000 }), { ok: true, port, token: srv.token, started: true });
+  assert.strictEqual(started, 1);
+  fs.rmSync(path.join(dataDir, 'session.json'));
+  assert.deepStrictEqual(await nh.handle({ type: 'launch' }, { dataDir, launch: () => false }), { ok: false, error: 'cannot-start' });
+  assert.deepStrictEqual(await nh.handle({ type: 'launch' }, { dataDir, launch: () => true, launchWaitMs: 600 }), { ok: false, error: 'timeout' });
+  // what is started: the Windows app in the tray when it is next to the engine, else the engine itself without opening a page
+  const calls = [], run = (cmd, args, o) => { calls.push({ cmd, args, o }); return { on() {}, unref() {} }; };
+  const exeDir = path.join(tmp, 'app'); fs.mkdirSync(exeDir, { recursive: true }); fs.writeFileSync(path.join(exeDir, 'AdvanceDownloadManager.exe'), '');
+  assert.ok(nh.startApp(dataDir, { execPath: path.join(exeDir, 'adm-engine.exe'), packaged: true, platform: 'win32', run }));
+  assert.deepStrictEqual(calls[0].args, ['--minimized', '--from-browser']);
+  assert.match(calls[0].cmd, /AdvanceDownloadManager\.exe$/);
+  assert.strictEqual(calls[0].o.detached, true); assert.strictEqual(calls[0].o.stdio, 'ignore'); // stdout is the browser's channel
+  assert.strictEqual(calls[0].o.env.ADM_DATA_DIR, dataDir);
+  nh.startApp(dataDir, { execPath: '/usr/bin/node', packaged: false, platform: 'linux', run });
+  assert.deepStrictEqual(calls[1].args.slice(1), ['--no-open', '--data', dataDir]);
+});
+
 test('caller check: unknown Chrome extension origins are refused', () => {
   const ok = ['chrome-extension://' + nm.CHROME_IDS[0] + '/'];
   assert.strictEqual(nh.callerAllowed(['x', ok[0]], ok), true);

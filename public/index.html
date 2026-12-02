@@ -407,10 +407,12 @@ dialog.collect{width:min(900px,96vw)}dialog.collect .grid{max-height:46vh;overfl
 }
 #tInfo table.tt{width:100%;border-collapse:collapse;font-size:12px}#tInfo table.tt td,#tInfo table.tt th{text-align:left;padding:2px 6px;border-bottom:1px solid var(--line)}#zipList .lhead{display:flex;gap:8px;align-items:center;position:sticky;top:0;background:var(--panel,var(--bg,#fff));padding:2px 0}#zipList .lhead .sp{flex:1}#zipList .lrow{display:flex;gap:6px;align-items:center}#zipList .ln{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* the small window of the Windows app: only the question, filling the window */
-html.popup body > *:not(dialog):not(#dyn):not(#toast):not(#toasts){display:none!important}
+html.popup body > *:not(dialog):not(#dyn):not(#toast):not(#toasts):not(#dDone){display:none!important}
 html.popup body{overflow:hidden;background:var(--bg)}
 html.popup #dInfo,html.popup #dVideo{position:fixed;inset:0;margin:0;width:100vw!important;max-width:100vw;height:100vh;max-height:100vh;border:0;border-radius:0;box-shadow:none}
 html.popup #dInfo::backdrop,html.popup #dVideo::backdrop{background:transparent}
+html.popup #dDone{inset:0 auto auto 0;margin:0;width:100vw;max-height:none;border:0;border-radius:0;box-shadow:none;animation:none}html.popup #dDone .dnrem{border-radius:0}
+html.popup dialog h3,html.popup #dDone .dnhead{user-select:none} /* the title row moves the window */
 </style>
 </head>
 <body>
@@ -651,15 +653,32 @@ const TOKEN = '__TOKEN__';
 const APP_VERSION = '__VERSION__';
 // The Windows app shows a captured download ("Download File Info") and a video request in a small window of their own:
 // that window loads this page with ?popup=info|video&id=…, which shows only that dialog. The main window (?popups=1)
-// then leaves those questions to the small windows. In a browser (Linux, macOS) the page asks them itself.
+// then leaves those questions to the small windows. ?popup=done&id=… is the "Download complete" window of a finished download. In a browser (Linux, macOS) the page asks them itself.
 const PAGE_Q = new URLSearchParams(location.search);
-const POPUP = /^(info|video)$/.test(PAGE_Q.get('popup') || '') ? PAGE_Q.get('popup') : '', POPUP_ID = PAGE_Q.get('id') || '';
+const POPUP = /^(info|video|done)$/.test(PAGE_Q.get('popup') || '') ? PAGE_Q.get('popup') : '', POPUP_ID = PAGE_Q.get('id') || '';
 const HOST_POPUPS = PAGE_Q.get('popups') === '1';
 function popupDone() { // the question is answered or gone: the small window closes
   try { window.chrome.webview.postMessage(JSON.stringify({ type: 'popup-done' })); } catch { /* not in the app */ }
   setTimeout(() => window.close(), 80);
 }
 if (POPUP) document.documentElement.classList.add('popup');
+const hostMsg = m => { try { window.chrome.webview.postMessage(JSON.stringify(m)); } catch { /* not in the app */ } };
+/** The small window takes the size of its question (CSS pixels; the app scales them) and moves when its title row is dragged. */
+function popupFit() {
+  const el = POPUP === 'done' ? document.getElementById('dDone') : document.querySelector(POPUP === 'info' ? '#dInfo .box' : '#dVideo .box');
+  if (!el || el.hidden) return;
+  const w = POPUP === 'done' ? 440 : POPUP === 'info' ? 720 : 780, h = Math.ceil(el.getBoundingClientRect().height);
+  if (h > 0) hostMsg({ type: 'popup-size', w, h });
+}
+if (POPUP) {
+  addEventListener('DOMContentLoaded', () => {
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(popupFit) : { observe() {} };
+    for (const s of ['#dInfo .box', '#dVideo .box']) ro.observe(document.querySelector(s));
+    new MutationObserver(() => { const d = document.getElementById('dDone'); if (d && !d.dataset.watched) { d.dataset.watched = '1'; ro.observe(d); } popupFit(); }).observe(document.body, { childList: true });
+  });
+  addEventListener('mousedown', e => { if (e.button === 0 && e.target.closest('dialog h3, #dDone .dnhead') && !e.target.closest('button, input, select, a')) { e.preventDefault(); hostMsg({ type: 'popup-drag' }); } });
+  addEventListener('keydown', e => { if (POPUP === 'done' && e.key === 'Escape') popupDone(); });
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = { downloads: [], categories: [], queues: [], settings: {}, projects: [] };
@@ -1085,9 +1104,22 @@ function showDone(d) {
     if (b.dataset.a !== 'close') api('POST', `/api/downloads/${d.id}/open`, { what: b.dataset.a });
     if ($('#dnRem').checked) { await api('PUT', '/api/settings', { ...S.settings, completeDialog: false }); toast('The Download complete window is off. Turn it on again in Options → Downloads'); }
     w.hidden = true;
+    if (POPUP) popupDone();
   };
   w.hidden = true; void w.offsetWidth; // restart the slide-in for a newer download
   w.hidden = false; // a floating panel, not a modal: the list stays usable and typing elsewhere is not interrupted (it takes no focus)
+  if (POPUP) popupFit();
+}
+/** ?popup=done: the "Download complete" window of the app, for one finished download. */
+let doneShown = false;
+function checkDonePopup() {
+  if (doneShown) return;
+  const d = S.downloads.find(x => x.id === POPUP_ID);
+  if (!d || d.status !== 'complete') return popupDone(); // removed meanwhile
+  doneShown = true; showDone(d);
+  // the window shows without taking the keyboard: the focus WebView2 puts into the page on its own must not draw a ring on ✕
+  const drop = () => { if (document.activeElement && document.activeElement.closest('#dDone')) document.activeElement.blur(); };
+  drop(); document.addEventListener('focusin', drop); setTimeout(() => document.removeEventListener('focusin', drop), 1500);
 }
 
 // ---- live updates ----
@@ -1098,7 +1130,7 @@ es.addEventListener('removed', e => { const id = JSON.parse(e.data); dl.delete(i
 es.addEventListener('complete', e => {
   if (POPUP) return;
   const d = JSON.parse(e.data); if (S.settings.sounds?.complete) beep(880);
-  if (S.settings.completeDialog !== false) return showDone(d);
+  if (S.settings.completeDialog !== false) return HOST_POPUPS ? undefined : showDone(d); // the Windows app shows it in a window of its own
   toast('Download complete: ' + d.fileName, [{ label: 'Open', fn: () => api('POST', `/api/downloads/${d.id}/open`, { what: 'file' }) }, { label: 'Open with…', fn: () => api('POST', `/api/downloads/${d.id}/open`, { what: 'with' }) }, { label: 'Open folder', fn: () => api('POST', `/api/downloads/${d.id}/open`, { what: 'folder' }) }]);
 });
 es.addEventListener('grabber', e => { const g = JSON.parse(e.data); if (g.id === grabId) { $('#gStat').textContent = `${g.running ? 'Exploring' : 'Done'}: ${g.stats.pages} pages, ${g.count} files, ${g.stats.filtered || 0} filtered, ${g.stats.errors} errors${g.error ? ' – ' + g.error : ''}`; if (!g.running) loadGrab(); } });
@@ -1219,7 +1251,7 @@ function renderTurbo() {
 }
 /** Options > General: the Add URL and Add Torrent buttons with or without their text. */
 function renderAddButtons() { document.body.classList.toggle('add-icons', !!(S.settings && S.settings.addButtonsText === false)); }
-function renderAll() { if (POPUP) return POPUP === 'info' ? checkProposals() : checkVideoRequests(); renderSide(); renderHead(); renderRows(); renderDetail(); renderBanner(); renderTurbo(); renderAddButtons(); checkPairs(); checkProposals(); checkVideoRequests(); }
+function renderAll() { if (POPUP) return POPUP === 'info' ? checkProposals() : POPUP === 'video' ? checkVideoRequests() : checkDonePopup(); renderSide(); renderHead(); renderRows(); renderDetail(); renderBanner(); renderTurbo(); renderAddButtons(); checkPairs(); checkProposals(); checkVideoRequests(); }
 function renderBanner() {
   const b = $('#banner'), w = S.quotaWaitUntil;
   if (w && w > Date.now()) { b.style.display = 'block'; b.textContent = `Download limit reached – downloading resumes automatically at ${new Date(w).toLocaleTimeString()}.`; } else b.style.display = 'none';

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+* **Download File Info, Download video and Download complete open in small windows of their own** (Windows), outside the main window, with the same design. Each window takes the dialog's size, moves by its title row and closes when answered; the main window is not brought forward. *Download complete* stays on top without taking the keyboard, and a newer one replaces the one shown.
+* **The app starts by itself from the browser:** a download or video sent while the app is closed starts it in the notification area (no main window), and the request then opens its small window. Closing the browser does not close the app.
+
 ## 1.2.0
 * **A download or video caught in the browser asks in a small window of its own** (Windows): *Download File Info* or *Download video*, and nothing else, like IDM. The main window stays where it was; answering (or closing the small window) ends it.
 * **Live streams recorded:** live HLS (through FFmpeg) and live DASH (the app's own live reader: numbered segments from the manifest's clock, or a timeline that is read again) are recorded from the live edge until you press Stop, which keeps the recording. Video and audio are joined into one file.

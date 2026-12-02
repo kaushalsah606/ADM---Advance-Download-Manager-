@@ -691,7 +691,19 @@ const wait = (cond, ms = 8000) => new Promise((res, rej) => { const t0 = Date.no
   const gonePop = await openPage('?popup=video&id=no-such-request');
   await wait(() => gonePop.window.__closed);
   check('a small window for a question already answered closes by itself', gonePop.window.__msgs.some(m => /popup-done/.test(m)));
-  for (const x of [pop, mainApp, gonePop]) { try { x.window.eval('es').close(); } catch { /* closed */ } }
+  // "Download complete" in a window of its own
+  const finished = [...mgr.downloads.values()].find(x => x.rec.status === 'complete');
+  let donePop = null;
+  if (finished) {
+    donePop = await openPage('?popup=done&id=' + finished.rec.id);
+    const dq = s => donePop.window.document.querySelector(s);
+    await wait(() => dq('#dDone') && !dq('#dDone').hidden);
+    check('the "Download complete" window shows only that download', /Download completed/.test(dq('#dDone').textContent) && dq('#dDone').textContent.includes(finished.rec.fileName) && (() => { for (let n = dq('#rows'); n && n !== donePop.window.document.body; n = n.parentNode) if (donePop.window.getComputedStyle(n).display === 'none') return true; return false; })()); // (jsdom has no layout: the window size it reports is checked in the real app)
+    dq('#dDone .dnfoot button.primary').dispatchEvent(new donePop.window.MouseEvent('click', { bubbles: true }));
+    await wait(() => donePop.window.__closed);
+    check('its Close button closes the window', donePop.window.__msgs.some(m => /popup-done/.test(m)));
+  } else check('a finished download exists for the "Download complete" window check', false);
+  for (const x of [pop, mainApp, gonePop, donePop].filter(Boolean)) { try { x.window.eval('es').close(); } catch { /* closed */ } }
   mgr.setSettings({ confirmDownloads: false });
 
   check('no uncaught script errors during the session', errors.length === 0, errors.join(' | '));

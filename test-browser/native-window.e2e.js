@@ -145,7 +145,7 @@ async function cdpEval(wsUrl, expression) {
 
     for (let i = 0; i < 80 && !hostExited; i++) await sleep(500);
     check('tray "Exit" closed the host', hostExited);
-    check('clicking the "Download complete" balloon opens the folder with the finished file', /balloon: would open folder with the file selected: /.test(readLog()), readLog().split('\n').filter(l => /balloon/.test(l)).join(' / '));
+    check('a finished download opens the "Download complete" window outside the main window', /popup done /.test(readLog()), readLog().split('\n').filter(l => /complete|popup/.test(l)).join(' / '));
     await sleep(1500);
     let engineUp = true; try { await api('GET', '/api/state'); } catch { engineUp = false; }
     check('tray "Exit" also stopped the engine', !engineUp);

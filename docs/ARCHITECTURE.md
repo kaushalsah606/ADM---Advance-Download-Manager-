@@ -57,11 +57,13 @@ test-browser/                     real Edge / Firefox, native window, tray and O
   The page uses in-app dialogs (`uiConfirm`, `uiPrompt`) instead of `confirm()` / `prompt()`.
 * **Window ↔ page bridge:** the page can post one question to the host (`chrome.webview.postMessage`, only from `http://127.0.0.1:<port>`): `clipboard`. The host answers with the clipboard text **only if it is a web address**
   (`http`, `https`, `ftp`, ≤ 2000 characters). *Add URL* uses it to open with the link you copied last already pasted. (A `log` message exists for the self-test only.)
-* **Notifications:** the *Download complete* balloon remembers the finished file; clicking it opens Explorer with the file selected (the folder if the file was moved). The clipboard-offer balloon (*Download this link?*) is separate.
+* **Small windows (popups):** the main window loads the page with `?popups=1`; *Download File Info* (a new proposal), *Download video* (a new video request) and *Download complete* (a finished download, unless turned off in Options) each open in a frameless window of their own (`PopupForm`, page `?popup=info|video|done&id=…`) that takes the dialog's size (`popup-size` message), moves by its title row (`popup-drag`) and closes when the page says the question is answered (`popup-done`); closing it otherwise counts as Cancel. The main window is not brought forward. A newer *Download complete* replaces the one shown.
+* **Notifications:** with the *Download complete* window turned off, the *Download complete* balloon remembers the finished file; clicking it opens Explorer with the file selected (the folder if the file was moved). The clipboard-offer balloon (*Download this link?*) is separate.
 * **Extension requests:** a new pairing request in `pendingPairs` makes the host show the window and a balloon (the Allow / Deny prompt itself is part of the page).
 * **Tray:** `NotifyIcon` with Open / Start main queue / Stop all downloads / Turbo mode (checked while on; `PUT /api/settings {"turbo":…}`) / Exit; polls `/api/state` every 1.5 s for the tooltip and completion balloons.
   If the *tray icon* setting is off, closing the window exits the app.
 * **Close vs. exit:** closing the window hides it (downloads continue); *Exit*, `--quit` or an engine that stops answering (3 failed polls) ends the host; *Exit* and `--quit` also shut the engine down.
+* **Started from the browser:** when the app is closed, the extension asks its native-messaging helper to `launch` it; the helper starts `AdvanceDownloadManager.exe --minimized --from-browser` (tray only), waits until the engine answers and returns port + token. `--from-browser` restarts the host outside the browser's job object when it is in one, so closing the browser does not close the app.
 * **Single instance:** a named mutex plus named events (`Show`, `Quit`); a second launch forwards its arguments to the engine and signals the first window.
 
 ## Download flow

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Advance Download Manager Integration",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtJQnSBJcc19gUQVg9Q6i9uCpOhNhw62zgi79FKzTSNJtyoP3AETW37KR1f7cfvnNhmtGz4NRYoRlEPGfJD/ODo40HkYLq26+hBTor6Y9Nc3mP1BdC7+eWrw3Juxk81XqiuZjYAi/9J4lJZU06Ou/PtMFtmdFeAnJ6UEFXgbz4E08tc+GUbVBBX945nCgQLI8md/zHEiaSZgQyAEUMJiHG31EicMHV444rHI98Nf+0fTlz8SpIi0NrOLIoGzXdBdgPCYTLIEmMyfDMamMKCNXWEMCgDCoQKa8KzhF7lXwhv9GNNMbr9Hk4zr8Kw7XLCFncs6GUVYfoDBCKyE+b+BDpQIDAQAB",
   "description": "Send downloads and detected media from the browser to the local Advance Download Manager app.",
   "permissions": [

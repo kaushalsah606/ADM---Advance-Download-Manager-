@@ -11,6 +11,7 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Text;
 using System.Threading;
@@ -24,8 +25,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Advance Download Manager")]
 [assembly: AssemblyCompany("@kaushalsah606")]
 [assembly: AssemblyCopyright("MIT License - Copyright (c) 2026 @kaushalsah606")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 [assembly: AssemblyDescription("Free, open-source download manager")]
 
 namespace AdvanceDownloadManager
@@ -133,11 +134,74 @@ namespace AdvanceDownloadManager
         }
     }
 
-    sealed class MainForm : Form
+    static class Native
     {
-        readonly string[] args;
+        [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr pid);
+        [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hWnd);
+        [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins m);
+        [DllImport("kernel32.dll")] public static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
+        [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool CreateProcess(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref StartupInfo si, out ProcessInfo pi);
+        [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+        [StructLayout(LayoutKind.Sequential)] public struct Margins { public int Left, Right, Top, Bottom; }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct StartupInfo
+        {
+            public int cb; public string lpReserved, lpDesktop, lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+            public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+        [StructLayout(LayoutKind.Sequential)] public struct ProcessInfo { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+
+        /// <summary>Brings a window of ours in front of the browser the user is working in (Windows only lets the foreground program do that, so we share its input queue for a moment).</summary>
+        public static void ForceForeground(Form f)
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, IntPtr.Zero), me = GetCurrentThreadId();
+                bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+                try { SetForegroundWindow(f.Handle); f.Activate(); }
+                finally { if (attached) AttachThreadInput(me, fgThread, false); }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Started through a browser's native-messaging helper, this process may sit in the browser's job object and would be closed together with
+        /// the browser. Starts a copy of ourselves outside that job (when the job allows it). False: carry on in this process.
+        /// </summary>
+        public static bool RelaunchOutsideJob(string[] args)
+        {
+            try
+            {
+                bool inJob;
+                if (!IsProcessInJob(GetCurrentProcess(), IntPtr.Zero, out inJob) || !inJob) return false;
+                var cmd = new StringBuilder(Engine.QuoteArg(Application.ExecutablePath));
+                foreach (var a in args) cmd.Append(' ').Append(Engine.QuoteArg(a));
+                var si = new StartupInfo(); si.cb = Marshal.SizeOf(typeof(StartupInfo));
+                ProcessInfo pi;
+                const uint CREATE_BREAKAWAY_FROM_JOB = 0x01000000;
+                if (!CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, CREATE_BREAKAWAY_FROM_JOB, IntPtr.Zero, Engine.Dir, ref si, out pi)) return false;
+                CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
+    static class WebEnv
+    {
         /// <summary>Window position and the WebView2 profile; ADM_HOST_DATA overrides it (tests must not share a profile with a real running copy).</summary>
-        static string HostDataDir
+        public static string HostDataDir
         {
             get
             {
@@ -145,6 +209,229 @@ namespace AdvanceDownloadManager
                 return string.IsNullOrEmpty(d) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Advance Download Manager") : d;
             }
         }
+        static Task<CoreWebView2Environment> env;
+        /// <summary>One browser environment (one set of WebView2 processes) for the main window and the small windows.</summary>
+        public static Task<CoreWebView2Environment> Get()
+        {
+            if (env == null) env = CoreWebView2Environment.CreateAsync(null, Path.Combine(HostDataDir, "webview"), null);
+            return env;
+        }
+
+        /// <summary>What every window of ours sets: an application, not a web page (no browser dialogs, shortcuts, permission popups or page menu; only 127.0.0.1).</summary>
+        public static void Lock(CoreWebView2 core)
+        {
+            var st = core.Settings;
+            st.AreDevToolsEnabled = Environment.GetEnvironmentVariable("ADM_HOST_DEVTOOLS") == "1";
+            st.IsStatusBarEnabled = false;
+            st.IsGeneralAutofillEnabled = false;
+            st.IsPasswordAutosaveEnabled = false;
+            st.IsPinchZoomEnabled = false;
+            st.IsSwipeNavigationEnabled = false;
+            st.AreDefaultScriptDialogsEnabled = false;
+            st.AreBrowserAcceleratorKeysEnabled = false;
+            st.IsZoomControlEnabled = false;
+            core.PermissionRequested += delegate (object s, CoreWebView2PermissionRequestedEventArgs e) { e.State = CoreWebView2PermissionState.Deny; };
+            core.ContextMenuRequested += delegate (object s, CoreWebView2ContextMenuRequestedEventArgs e)
+            {
+                // keep only editing entries (Cut / Copy / Paste ...), drop Back, Reload, Save as, Print, Inspect ...
+                for (int i = e.MenuItems.Count - 1; i >= 0; i--)
+                {
+                    string n = e.MenuItems[i].Name;
+                    if (n != "cut" && n != "copy" && n != "paste" && n != "pasteAsPlainText" && n != "selectAll" && n != "undo" && n != "redo" && n != "delete") e.MenuItems.RemoveAt(i);
+                }
+            };
+            core.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; OpenExternal(e.Uri); };
+            core.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
+            {
+                Uri u;
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "127.0.0.1") { e.Cancel = true; OpenExternal(e.Uri); }
+            };
+        }
+
+        public static void OpenExternal(string url)
+        {
+            Uri u;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")) return;
+            try { Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// A small window of its own for one question or notice: "Download File Info" (kind info), "Download video" (video) or "Download complete" (done).
+    /// It shows the app page with ?popup=kind&amp;id=…, which draws only that dialog. The window has no frame of its own (the dialog's title row moves
+    /// it), takes the dialog's size, and closes when the page says the question is answered.
+    /// </summary>
+    sealed class PopupForm : Form
+    {
+        public readonly string Kind;
+        public string Id { get; private set; }
+        readonly Session session;
+        readonly Action<string> log;
+        readonly JavaScriptSerializer json = new JavaScriptSerializer();
+        readonly System.Windows.Forms.Timer showAnyway = new System.Windows.Forms.Timer();
+        WebView2 web;
+        bool done, sized, placed;
+
+        public PopupForm(string kind, string id, Session session, Icon icon, Action<string> log)
+        {
+            Kind = kind; Id = id; this.session = session; this.log = log;
+            Text = kind == "info" ? "Download File Info" : kind == "video" ? "Download video" : "Download complete";
+            Icon = icon;
+            FormBorderStyle = FormBorderStyle.FixedSingle; // a real top-level window (taskbar button, Alt+Tab, Windows' shadow and rounded corners); the frame itself is removed in WndProc
+            MaximizeBox = false;
+            ShowInTaskbar = true;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Color.White;
+            if (kind == "done") TopMost = true; // like the in-app panel: on top, without taking the keyboard from what you are doing
+            var unused = Handle;
+            Size = Scale(kind == "done" ? 440 : kind == "info" ? 720 : 780, 300);
+            showAnyway.Interval = 5000; // the page never said its size: show what there is
+            showAnyway.Tick += delegate { showAnyway.Stop(); if (!sized) Reveal(); };
+            Start();
+        }
+
+        protected override bool ShowWithoutActivation { get { return Kind == "done"; } }
+
+        const int WM_NCCALCSIZE = 0x83, WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; } // no title bar or border: the page draws the whole window
+            base.WndProc(ref m);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); // Windows 11: rounded corners
+                var mg = new Native.Margins { Top = 1 }; Native.DwmExtendFrameIntoClientArea(Handle, ref mg); // keeps Windows' shadow without the frame
+            }
+            catch { }
+        }
+
+        double Dpi { get { try { uint d = Native.GetDpiForWindow(Handle); return d > 0 ? d / 96.0 : 1; } catch { return 1; } } }
+        Size Scale(int w, int h) { double k = Dpi; return new Size((int)Math.Round(w * k), (int)Math.Round(h * k)); }
+
+        async void Start()
+        {
+            try
+            {
+                var env = await WebEnv.Get();
+                web = new WebView2();
+                web.Dock = DockStyle.Fill;
+                web.DefaultBackgroundColor = Color.White;
+                Controls.Add(web);
+                await web.EnsureCoreWebView2Async(env);
+                WebEnv.Lock(web.CoreWebView2);
+                web.CoreWebView2.WindowCloseRequested += delegate { Finish(); };
+                web.CoreWebView2.WebMessageReceived += OnMessage;
+                Navigate(Id);
+                showAnyway.Start();
+            }
+            catch (Exception ex) { log("popup failed: " + ex.Message); Finish(); }
+        }
+
+        /// <summary>Shows another item in the same window (a newer "Download complete" replaces the one shown).</summary>
+        public void Navigate(string id)
+        {
+            Id = id;
+            if (web == null || web.CoreWebView2 == null) return;
+            web.Source = new Uri("http://127.0.0.1:" + session.Port + "/?popup=" + Kind + "&id=" + Uri.EscapeDataString(id));
+            log("popup " + Kind + " " + id);
+        }
+
+        void OnMessage(object s, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                if (e.Source == null || !e.Source.StartsWith("http://127.0.0.1:")) return;
+                var msg = json.DeserializeObject(e.TryGetWebMessageAsString()) as Dictionary<string, object>;
+                if (msg == null || !msg.ContainsKey("type")) return;
+                string type = Convert.ToString(msg["type"]);
+                if (type == "popup-done") { log("popup " + Kind + ": page done"); Finish(); }
+                else if (type == "popup-drag") { Native.ReleaseCapture(); Native.SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero); }
+                else if (type == "popup-size") Fit(Convert.ToInt32(msg["w"]), Convert.ToInt32(msg["h"]));
+                else if (type == "log") log("popup page: " + Convert.ToString(msg["text"]));
+            }
+            catch { }
+        }
+
+        /// <summary>The dialog's size in CSS pixels: the window takes it (at most 92 % of the screen; the dialog scrolls beyond that).</summary>
+        void Fit(int w, int h)
+        {
+            if (done) return;
+            var area = Screen.FromPoint(placed ? new Point(Left + Width / 2, Top + Height / 2) : Cursor.Position).WorkingArea;
+            var sz = Scale(Math.Max(200, w), Math.Max(80, h));
+            sz = new Size(Math.Min(sz.Width, area.Width * 96 / 100), Math.Min(sz.Height, area.Height * 92 / 100));
+            if (sz == Size && placed) { if (!sized) { sized = true; Reveal(); } return; }
+            Rectangle r;
+            if (placed)
+            {
+                // the content grew or shrank (Reading… -> the qualities): keep the window centred where it was, and on the screen
+                var c = new Point(Left + Width / 2, Top + Height / 2);
+                r = new Rectangle(c.X - sz.Width / 2, c.Y - sz.Height / 2, sz.Width, sz.Height);
+            }
+            else r = new Rectangle(area.Left + (area.Width - sz.Width) / 2, area.Top + (area.Height - sz.Height) / 2, sz.Width, sz.Height);
+            r.X = Math.Max(area.Left, Math.Min(r.X, area.Right - r.Width));
+            r.Y = Math.Max(area.Top, Math.Min(r.Y, area.Bottom - r.Height));
+            Bounds = r;
+            placed = true;
+            if (!sized) { sized = true; Reveal(); }
+        }
+
+        void Reveal()
+        {
+            if (done) return;
+            if (!placed)
+            {
+                var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+                Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+                placed = true;
+            }
+            if (!Visible) Show();
+            if (Kind == "done") return; // on top, but the keyboard stays where it was
+            TopMost = true; // in front of the browser that asked, then a normal window again
+            Native.ForceForeground(this);
+            TopMost = false;
+            try { if (web != null) web.Focus(); } catch { }
+        }
+
+        /// <summary>The page answered (or the item is gone): close without asking anything.</summary>
+        void Finish()
+        {
+            if (done) return;
+            done = true;
+            showAnyway.Stop();
+            try { BeginInvoke((MethodInvoker)Close); } catch { }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            log("popup " + Kind + " closed (" + (done ? "answered" : e.CloseReason.ToString()) + ")");
+            // closed from outside the page (Alt+F4, the taskbar): the same as Cancel
+            if (!done && session != null && (Kind == "info" || Kind == "video"))
+            {
+                string path = (Kind == "info" ? "/api/proposals/" : "/api/video/") + Uri.EscapeDataString(Id) + "/reject";
+                var s = session;
+                Task.Factory.StartNew(delegate { try { Engine.Call(s, "POST", path, 5000); } catch { } });
+            }
+            done = true;
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            showAnyway.Dispose();
+            try { if (web != null) web.Dispose(); } catch { }
+            base.OnFormClosed(e);
+        }
+    }
+
+    sealed class MainForm : Form
+    {
+        readonly string[] args;
+        static string HostDataDir { get { return WebEnv.HostDataDir; } }
         readonly bool startHidden;
         readonly string logFile = Environment.GetEnvironmentVariable("ADM_HOST_LOG");
         readonly bool selfTest = Environment.GetEnvironmentVariable("ADM_HOST_SELFTEST") == "1";
@@ -155,6 +442,8 @@ namespace AdvanceDownloadManager
         readonly HashSet<string> pairNotified = new HashSet<string>();
         readonly HashSet<string> proposalNotified = new HashSet<string>();
         readonly HashSet<string> videoNotified = new HashSet<string>();
+        readonly Dictionary<string, PopupForm> popups = new Dictionary<string, PopupForm>(); // "info:<id>", "video:<id>", "done"
+        bool popupsReady, completeDialog = true;
         readonly System.Windows.Forms.Timer clipTimer = new System.Windows.Forms.Timer();
         readonly string settingsFile;
         readonly HashSet<string> seenComplete = new HashSet<string>();
@@ -360,34 +649,13 @@ namespace AdvanceDownloadManager
         {
             try
             {
-                string data = Path.Combine(HostDataDir, "webview");
-                var env = await CoreWebView2Environment.CreateAsync(null, data, null);
+                var env = await WebEnv.Get();
                 web = new WebView2();
                 web.Dock = DockStyle.Fill;
                 web.DefaultBackgroundColor = Color.White;
                 Controls.Add(web);
                 await web.EnsureCoreWebView2Async(env);
-                var st = web.CoreWebView2.Settings;
-                st.AreDevToolsEnabled = Environment.GetEnvironmentVariable("ADM_HOST_DEVTOOLS") == "1";
-                st.IsStatusBarEnabled = false;
-                st.IsGeneralAutofillEnabled = false;
-                st.IsPasswordAutosaveEnabled = false;
-                st.IsPinchZoomEnabled = false;
-                st.IsSwipeNavigationEnabled = false;
-                // the window should feel like an application, not like a web page: no browser dialogs, shortcuts, permission popups or page menu
-                st.AreDefaultScriptDialogsEnabled = false;
-                st.AreBrowserAcceleratorKeysEnabled = false;
-                st.IsZoomControlEnabled = false;
-                web.CoreWebView2.PermissionRequested += delegate (object s, CoreWebView2PermissionRequestedEventArgs e) { e.State = CoreWebView2PermissionState.Deny; };
-                web.CoreWebView2.ContextMenuRequested += delegate (object s, CoreWebView2ContextMenuRequestedEventArgs e)
-                {
-                    // keep only editing entries (Cut / Copy / Paste ...), drop Back, Reload, Save as, Print, Inspect ...
-                    for (int i = e.MenuItems.Count - 1; i >= 0; i--)
-                    {
-                        string n = e.MenuItems[i].Name;
-                        if (n != "cut" && n != "copy" && n != "paste" && n != "pasteAsPlainText" && n != "selectAll" && n != "undo" && n != "redo" && n != "delete") e.MenuItems.RemoveAt(i);
-                    }
-                };
+                WebEnv.Lock(web.CoreWebView2); // the window should feel like an application, not like a web page
                 // questions the page cannot ask the system itself (the web page only talks to this window, never to other sites)
                 web.CoreWebView2.WebMessageReceived += delegate (object s, CoreWebView2WebMessageReceivedEventArgs e)
                 {
@@ -405,15 +673,12 @@ namespace AdvanceDownloadManager
                     }
                     catch { }
                 };
-                web.CoreWebView2.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; OpenExternal(e.Uri); };
-                web.CoreWebView2.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
-                {
-                    Uri u;
-                    if (Uri.TryCreate(e.Uri, UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "127.0.0.1") { e.Cancel = true; OpenExternal(e.Uri); }
-                };
                 web.CoreWebView2.DocumentTitleChanged += delegate { /* the window keeps its fixed title */ };
                 web.CoreWebView2.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e) { Log("page loaded ok=" + e.IsSuccess); if (e.IsSuccess && setupAtStart) { setupAtStart = false; ShowWindow(); OpenBrowserSetup(); } };
-                web.Source = new Uri("http://127.0.0.1:" + session.Port + "/");
+                // ?popups=1: "Download File Info", "Download video" and "Download complete" are left to small windows of their own (PopupForm)
+                web.Source = new Uri("http://127.0.0.1:" + session.Port + "/?popups=1");
+                popupsReady = true;
+                Poll(); // questions that came in while the window was being set up
             }
             catch (Exception ex)
             {
@@ -432,11 +697,22 @@ namespace AdvanceDownloadManager
             Hide();
         }
 
-        static void OpenExternal(string url)
+        static void OpenExternal(string url) { WebEnv.OpenExternal(url); }
+
+        /// <summary>Opens the small window for one question (or, for "Download complete", shows the newest one in the window already open).</summary>
+        void OpenPopup(string kind, string id)
         {
-            Uri u;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")) return;
-            try { Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch { }
+            if (session == null || exiting) return;
+            string key = kind == "done" ? "done" : kind + ":" + id;
+            PopupForm f;
+            if (popups.TryGetValue(key, out f) && !f.IsDisposed)
+            {
+                if (kind == "done") f.Navigate(id);
+                return;
+            }
+            f = new PopupForm(kind, id, session, Icon, Log);
+            popups[key] = f;
+            f.FormClosed += delegate { PopupForm cur; if (popups.TryGetValue(key, out cur) && cur == f) popups.Remove(key); };
         }
 
         void Fire(string method, string path, string body = null)
@@ -480,7 +756,9 @@ namespace AdvanceDownloadManager
                         if (status == "complete")
                         {
                             string id = Convert.ToString(d["id"]);
-                            if (seenComplete.Add(id) && (!firstState || selfTest) && tray.Visible)
+                            if (!seenComplete.Add(id) || (firstState && !selfTest)) continue;
+                            if (completeDialog && popupsReady) { Log("download complete: " + id); OpenPopup("done", id); } // the "Download complete" window, outside the main window
+                            else if (tray.Visible)
                             {
                                 string dir = d.ContainsKey("saveDir") ? Convert.ToString(d["saveDir"]) : "";
                                 balloonFile = dir.Length > 0 ? Path.Combine(dir, Convert.ToString(d["fileName"])) : null;
@@ -495,6 +773,7 @@ namespace AdvanceDownloadManager
                 if (selfTest) Log("tooltip=" + tray.Text);
                 var settings = root.ContainsKey("settings") ? root["settings"] as Dictionary<string, object> : null;
                 trayEnabled = settings == null || !settings.ContainsKey("trayIcon") || Convert.ToBoolean(settings["trayIcon"]);
+                completeDialog = settings == null || !settings.ContainsKey("completeDialog") || settings["completeDialog"] == null || Convert.ToBoolean(settings["completeDialog"]);
                 turboOn = settings != null && settings.ContainsKey("turbo") && settings["turbo"] != null && Convert.ToBoolean(settings["turbo"]);
                 miTurbo.Checked = turboOn;
                 if (turboOn && active > 0) tray.Text = (tray.Text.Length > 55 ? tray.Text.Substring(0, 55) : tray.Text) + " [TURBO]";
@@ -505,18 +784,18 @@ namespace AdvanceDownloadManager
                     foreach (Dictionary<string, object> pr in props)
                     {
                         string pid = Convert.ToString(pr["id"]);
-                        if (!proposalNotified.Add(pid)) continue;
+                        if (!popupsReady || !proposalNotified.Add(pid)) continue;
                         Log("download request: " + Convert.ToString(pr["url"]));
-                        ShowWindowForeground(); // the "Download File Info" dialog is inside the window
+                        OpenPopup("info", pid); // "Download File Info" in a window of its own; the main window stays as it is
                     }
                 var vids = root.ContainsKey("videoRequests") ? root["videoRequests"] as System.Collections.IList : null;
                 if (vids != null)
                     foreach (Dictionary<string, object> vr in vids)
                     {
                         string vid = Convert.ToString(vr["id"]);
-                        if (!videoNotified.Add(vid)) continue;
+                        if (!popupsReady || !videoNotified.Add(vid)) continue;
                         Log("video request: " + Convert.ToString(vr["id"]));
-                        ShowWindowForeground(); // the "Download video" dialog is inside the window
+                        OpenPopup("video", vid); // "Download video" in a window of its own
                     }
                 var pend = root.ContainsKey("pendingPairs") ? root["pendingPairs"] as System.Collections.IList : null;
                 if (pend != null)
@@ -660,13 +939,24 @@ namespace AdvanceDownloadManager
                 // a second launch: pass the command line on, then bring the first window forward (or ask it to quit)
                 if (Array.IndexOf(args, "--quit") >= 0) { quit.Set(); return 0; }
                 var passArgs = new List<string>();
-                foreach (var a in args) if (a != "--minimized" && a != "--setup-browsers") passArgs.Add(a);
+                foreach (var a in args) if (a != "--minimized" && a != "--setup-browsers" && a != "--from-browser") passArgs.Add(a);
                 if (passArgs.Count > 0) Engine.Ensure(passArgs.ToArray(), 15000);
                 if (Array.IndexOf(args, "--setup-browsers") >= 0) setup.Set();
-                else if (Array.IndexOf(args, "--minimized") < 0) show.Set();
+                else if (Array.IndexOf(args, "--minimized") < 0 && Array.IndexOf(args, "--from-browser") < 0) show.Set();
                 return 0;
             }
             if (Array.IndexOf(args, "--quit") >= 0) return 0;
+            if (Array.IndexOf(args, "--from-browser") >= 0)
+            {
+                // started by the browser extension because the app was closed: run in the tray (the question gets its own small window),
+                // outside the browser's process group so closing the browser does not close the app
+                var rest = new List<string>();
+                foreach (var a in args) if (a != "--from-browser") rest.Add(a);
+                args = rest.ToArray();
+                mutex.ReleaseMutex();
+                if (Native.RelaunchOutsideJob(args)) { mutex.Dispose(); return 0; }
+                if (!mutex.WaitOne(0)) return 0;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var filtered = new List<string>();

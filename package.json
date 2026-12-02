@@ -1,6 +1,6 @@
 {
   "name": "advance-download-manager",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Advance Download Manager - open-source download manager: segmented/resumable HTTP(S), FTP, SFTP, BitTorrent/magnet, Metalink, HLS, DASH, RTMP, queues, scheduler, site grabber, browser extensions, Windows desktop app",
   "bin": {
     "advance-download-manager": "bin/advance-download-manager.js"
